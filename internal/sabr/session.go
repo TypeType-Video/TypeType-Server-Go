@@ -177,7 +177,7 @@ func (s *Session) fail(kind, msg string) {
 	s.notify()
 	s.mu.Unlock()
 	if first && (kind == FailUpstreamRefused || kind == FailSessionChanged) {
-		s.store.hold("sabr_"+kind, s.VideoID, s.UserID)
+		s.store.hold("sabr_"+kind, s.VideoID, s.UserID, s.PlayerMs())
 	}
 }
 

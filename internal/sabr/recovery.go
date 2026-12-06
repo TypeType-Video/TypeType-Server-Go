@@ -14,14 +14,15 @@ import (
 const ProbeUser = "egress-exit-check"
 
 // SetOnHold registers what runs when YouTube puts a playback session on hold or refuses it: SabrSessionStore's
-// reportProtectionPending and recoverProtectedPlaybackInfo, which hand the video to TokenSessionAcceptance.
-func (st *Store) SetOnHold(f func(reason, videoID string)) {
+// reportProtectionPending and recoverProtectedPlaybackInfo, which hand the video to TokenSessionAcceptance. atMs is
+// where the viewer played when YouTube said no.
+func (st *Store) SetOnHold(f func(reason, videoID string, atMs int64)) {
 	st.mu.Lock()
 	st.onHold = f
 	st.mu.Unlock()
 }
 
-func (st *Store) hold(reason, videoID, userID string) {
+func (st *Store) hold(reason, videoID, userID string, atMs int64) {
 	if userID == ProbeUser {
 		return
 	}
@@ -29,7 +30,7 @@ func (st *Store) hold(reason, videoID, userID string) {
 	f := st.onHold
 	st.mu.Unlock()
 	if f != nil {
-		go f(reason, videoID)
+		go f(reason, videoID, atMs)
 	}
 }
 
@@ -45,7 +46,7 @@ func (s *Session) noteProtection(status int32) {
 		}
 	}
 	if status == 2 {
-		s.store.hold("sabr_attestation_pending", s.VideoID, s.UserID)
+		s.store.hold("sabr_attestation_pending", s.VideoID, s.UserID, s.PlayerMs())
 	}
 }
 

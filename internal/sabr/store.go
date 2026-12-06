@@ -25,7 +25,7 @@ type Store struct {
 	sessions map[string]*Session
 	prewarm  map[string]prewarmed
 	taken    map[string]prewarmed
-	onHold   func(reason, videoID string)
+	onHold   func(reason, videoID string, atMs int64)
 	onRound  func(videoID string, t RoundTiming)
 }
 
