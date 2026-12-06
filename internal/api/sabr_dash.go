@@ -19,9 +19,10 @@ type sabrTrack struct {
 	first, last int
 }
 
-// writeSabrDash is SabrDashManifestBuilder: a static MPD with an explicit segment list per track, every URL under
-// base with the session and any extra query.
-func writeSabrDash(w http.ResponseWriter, base, query string, tracks []sabrTrack) {
+// writeSabrDash is SabrDashManifestBuilder: a static MPD with the timeline of every track, every URL under base with
+// the session and any extra query. numbered writes it as a SegmentTemplate: inputstream.adaptive, the Kodi player,
+// ignores the timeline of a SegmentList, so its clock restarts at every segment and its seeks end the video.
+func writeSabrDash(w http.ResponseWriter, base, query string, tracks []sabrTrack, numbered bool) {
 	end := int64(0)
 	for _, t := range tracks {
 		if n := len(t.index); n > 0 {
@@ -45,16 +46,27 @@ func writeSabrDash(w http.ResponseWriter, base, query string, tracks []sabrTrack
 				container, max(t.f.Bitrate, 128_000), codecs)
 		}
 		prefix, q := base+"/"+strconv.Itoa(t.f.Itag), strings.ReplaceAll(query, "&", "&amp;")
-		fmt.Fprintf(&b, "        <SegmentList timescale=\"1000\">\n          <Initialization sourceURL=\"%s/init%s\"/>\n          <SegmentTimeline>\n", prefix, q)
+		if numbered {
+			fmt.Fprintf(&b, "        <SegmentTemplate timescale=\"1000\" initialization=\"%s/init%s\" media=\"%s/segment/$Number$%s\" startNumber=\"%d\">\n",
+				prefix, q, prefix, q, t.first)
+		} else {
+			fmt.Fprintf(&b, "        <SegmentList timescale=\"1000\">\n          <Initialization sourceURL=\"%s/init%s\"/>\n", prefix, q)
+		}
+		b.WriteString("          <SegmentTimeline>\n")
 		for seq := t.first; seq <= t.last; seq++ {
 			st := t.index[seq-1]
 			fmt.Fprintf(&b, "            <S t=\"%d\" d=\"%d\"/>\n", st.StartMs, st.DurMs)
 		}
 		b.WriteString("          </SegmentTimeline>\n")
-		for seq := t.first; seq <= t.last; seq++ {
-			fmt.Fprintf(&b, "          <SegmentURL media=\"%s/segment/%d%s\"/>\n", prefix, seq, q)
+		if numbered {
+			b.WriteString("        </SegmentTemplate>\n")
+		} else {
+			for seq := t.first; seq <= t.last; seq++ {
+				fmt.Fprintf(&b, "          <SegmentURL media=\"%s/segment/%d%s\"/>\n", prefix, seq, q)
+			}
+			b.WriteString("        </SegmentList>\n")
 		}
-		b.WriteString("        </SegmentList>\n      </Representation>\n    </AdaptationSet>\n")
+		b.WriteString("      </Representation>\n    </AdaptationSet>\n")
 	}
 	b.WriteString("  </Period>\n</MPD>")
 	w.Header().Set("Content-Type", "application/dash+xml")
@@ -77,7 +89,7 @@ func (s *Server) wholeSabrDash(w http.ResponseWriter, r *http.Request, ss *sabr.
 		}
 		tracks = append(tracks, sabrTrack{f: f, index: index, first: 1, last: len(index)})
 	}
-	writeSabrDash(w, "../"+ss.VideoID, "?session="+ss.ID, tracks)
+	writeSabrDash(w, "../"+ss.VideoID, "?session="+ss.ID, tracks, true)
 }
 
 func segmentAt(index []sabr.SegTime, ms int64) int {
@@ -127,5 +139,5 @@ func (s *Server) playbackManifest(w http.ResponseWriter, r *http.Request) {
 	for i := range tracks {
 		tracks[i].last = max(tracks[i].first, segmentAt(tracks[i].index, windowEnd))
 	}
-	writeSabrDash(w, "/api/sabr/playback/"+ss.ID, "?session="+ss.ID+"&generation="+strconv.FormatInt(ss.Generation(), 10), tracks)
+	writeSabrDash(w, "/api/sabr/playback/"+ss.ID, "?session="+ss.ID+"&generation="+strconv.FormatInt(ss.Generation(), 10), tracks, false)
 }
