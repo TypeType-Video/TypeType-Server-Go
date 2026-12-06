@@ -79,6 +79,27 @@ func (s *Session) Pull(itag, seq int) {
 	}
 }
 
+// pullEvery is how often a segment request that still waits takes the position back. After a seek, Kodi finishes
+// the requests it had sent for the other track, and each of those moves the position to where it played before.
+var pullEvery = 3 * time.Second
+
+// PullMedia is Pull then Media, for clients that only fetch segments: the request takes the position back every
+// pullEvery while it waits, until the segment comes, the session fails or timeout passes.
+func (s *Session) PullMedia(ctx context.Context, itag, seq int, timeout time.Duration) (*Segment, bool) {
+	end := time.Now().Add(timeout)
+	for {
+		s.Pull(itag, seq)
+		left := time.Until(end)
+		seg, ok := s.Media(ctx, itag, seq, min(pullEvery, left))
+		if ok || left <= pullEvery || ctx.Err() != nil {
+			return seg, ok
+		}
+		if kind, _ := s.Failure(); kind != "" {
+			return nil, false
+		}
+	}
+}
+
 // TrackState is what SabrSessionStateHandler reports per track.
 type TrackState struct {
 	MaxSegment, EndSegment int

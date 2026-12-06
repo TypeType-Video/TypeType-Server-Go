@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"slices"
 	"testing"
+	"time"
 )
 
 // initWithSidx is a minimal init: a moov box, then a version 0 sidx listing durations in ticks of timescale.
@@ -53,4 +54,38 @@ func TestIndexAndEstimateFollowTheInitTimeline(t *testing.T) {
 	if at, _ := tr.estimate(3); at != 8066 {
 		t.Fatalf("a timeline that misses segments is not trusted: got %d", at)
 	}
+}
+
+func TestPullMediaTakesThePositionBackWhileItWaits(t *testing.T) {
+	defer func(every time.Duration) { pullEvery = every }(pullEvery)
+	pullEvery = 20 * time.Millisecond
+	video := &track{f: &Format{Itag: 299}, segs: map[int]*Segment{}, live: map[int]*Segment{}, endSeq: 3,
+		times: initTimes(initWithSidx(15360, 61952, 66560, 74752))}
+	audio := &track{f: &Format{Itag: 140}, segs: map[int]*Segment{}, live: map[int]*Segment{}}
+	s := &Session{tracks: [2]*track{video, audio}, Video: video.f, Audio: audio.f, changed: make(chan struct{})}
+	got := make(chan bool)
+	go func() {
+		_, ok := s.PullMedia(context.Background(), 299, 3, time.Second)
+		got <- ok
+	}()
+	waitFor(t, func() bool { return s.PlayerMs() == 8366 })
+	s.SetPosition(0, 0, false)
+	waitFor(t, func() bool { return s.PlayerMs() == 8366 })
+	s.mu.Lock()
+	video.segs[3] = &Segment{Seq: 3, StartMs: 8366, DurMs: 4867, done: true}
+	s.notify()
+	s.mu.Unlock()
+	if !<-got {
+		t.Fatal("the segment never came")
+	}
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if cond() {
+			return
+		}
+	}
+	t.Fatal("condition not met in time")
 }
