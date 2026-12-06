@@ -168,6 +168,9 @@ func (m *module) call(ctx context.Context, fn string, in, out any) *Error {
 		cancel()
 	case <-wait.Done():
 		cancel()
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return callerGone(m.ref, fn)
+		}
 		return pluginErr(m.ref, fn, CodeTimeout, fmt.Sprintf("all %d instances busy", cap(m.slots)))
 	}
 	defer func() { <-m.slots }()
@@ -187,8 +190,10 @@ func (m *module) call(ctx context.Context, fn string, in, out any) *Error {
 		switch {
 		case errors.Is(callCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil:
 			return pluginErr(m.ref, fn, CodeTimeout, fmt.Sprintf("no answer within %s", m.limits.CallTime))
+		case errors.Is(ctx.Err(), context.Canceled):
+			return callerGone(m.ref, fn)
 		case ctx.Err() != nil:
-			return pluginErr(m.ref, fn, CodeTimeout, "request cancelled")
+			return pluginErr(m.ref, fn, CodeTimeout, "request deadline passed")
 		case strings.Contains(err.Error(), "unknown function"):
 			return pluginErr(m.ref, fn, CodeUnsupported, "function not exported")
 		}

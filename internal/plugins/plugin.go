@@ -129,6 +129,10 @@ func invoke[T any](ctx context.Context, p *Plugin, fn, arg string, in any) (*T, 
 }
 
 func (p *Plugin) record(ctx context.Context, m *module, fn, arg string, d time.Duration, err *Error) {
+	if err != nil && err.Source == SourceCaller {
+		p.breaker.abandon()
+		return
+	}
 	faulty := err != nil && err.countsAgainst()
 	tripped := p.breaker.done(time.Now(), faulty)
 	var f *Failure

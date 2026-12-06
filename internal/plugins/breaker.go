@@ -56,6 +56,13 @@ func (b *breaker) allow(now time.Time) bool {
 	return true
 }
 
+// abandon ends a call that told nothing about the plugin, without counting it as a failure or a success.
+func (b *breaker) abandon() {
+	b.mu.Lock()
+	b.probing = false
+	b.mu.Unlock()
+}
+
 // done records a call; faulty is true when the plugin itself failed. It returns true when the call quarantined it.
 func (b *breaker) done(now time.Time, faulty bool) bool {
 	b.mu.Lock()

@@ -23,6 +23,7 @@ const (
 const (
 	SourcePlugin   = "plugin"
 	SourceUpstream = "upstream"
+	SourceCaller   = "caller"
 )
 
 // Error is a failure blamed on a plugin or on the site behind it, never on the server. Detail is for admins and logs.
@@ -63,6 +64,12 @@ func (e *Error) Status() int {
 // site that is down is not.
 func (e *Error) countsAgainst() bool {
 	return e.Source == SourcePlugin && e.Code != CodeBadInput && e.Code != CodeUnsupported && e.Code != CodeDisabled
+}
+
+// callerGone is a call the viewer cancelled before the plugin answered, as search does on every new letter: it says
+// nothing about the plugin, good or bad.
+func callerGone(ref Ref, fn string) *Error {
+	return &Error{Code: CodeTimeout, Source: SourceCaller, Function: fn, Detail: "request cancelled", Plugin: ref}
 }
 
 func pluginErr(ref Ref, fn, code, detail string) *Error {
