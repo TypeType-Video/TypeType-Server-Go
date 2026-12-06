@@ -491,7 +491,7 @@ func (s *Session) readUMP(r *bufio.Reader, in *Info, cookie *[]byte, out *roundR
 			}
 			if p.init {
 				if !p.t.inited {
-					p.t.init, p.t.inited = p.seg.data, true
+					p.t.init, p.t.inited, p.t.times = p.seg.data, true, initTimes(p.seg.data)
 				}
 			} else if old := p.t.segs[p.seg.Seq]; !s.released && (old == nil || !old.done) {
 				p.seg.done = true

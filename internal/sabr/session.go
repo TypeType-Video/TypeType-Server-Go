@@ -31,6 +31,7 @@ type track struct {
 	f      *Format
 	init   []byte
 	inited bool
+	times  []SegTime
 	segs   map[int]*Segment
 	live   map[int]*Segment
 	endSeq int
@@ -329,8 +330,12 @@ func (s *Session) media(ctx context.Context, itag, seq int, timeout time.Duratio
 	}
 }
 
-// estimate guesses when a sequence not yet fetched plays, from the nearest cached one.
+// estimate says when a sequence not yet fetched plays: from the init's timeline when it has one, else guessed from
+// the nearest cached segment.
 func (t *track) estimate(seq int) (int64, bool) {
+	if exact := t.exactTimes(); seq >= 1 && seq <= len(exact) {
+		return exact[seq-1].StartMs, true
+	}
 	keys := make([]int, 0, len(t.segs))
 	for k, sg := range t.segs {
 		if sg.done {
