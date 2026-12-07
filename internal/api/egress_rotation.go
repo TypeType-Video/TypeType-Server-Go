@@ -47,7 +47,9 @@ func newEgressRotation(s *Server) *egressRotation {
 	}
 	e := &egressRotation{s: s, url: strings.TrimRight(u, "/"), key: k, servers: servers, refused: map[string]time.Time{}, unknown: map[string]bool{},
 		settle: 3 * time.Second, wait: tunnelGiveUp, poll: 2 * time.Second}
-	e.accept = func(ctx context.Context, videoID string) bool { return s.acceptance.probe(ctx, videoID, checkAtMs, "") }
+	e.accept = func(ctx context.Context, videoID string) bool {
+		return s.acceptance.hunt(ctx, "egress_moved", videoID, refusedAt{}, exitCandidates)
+	}
 	e.forget = func() { s.Sabr.Token().Forget() }
 	return e
 }
@@ -95,6 +97,11 @@ const (
 	tunnelSlow   = 90 * time.Second
 	tunnelGiveUp = 10 * time.Minute
 )
+
+// exitCandidates is how many sessions are minted through a new exit before it counts as refused: the verdict sticks
+// to the session, so the one minted on the previous exit says nothing about this one, and since 2026-12-03 YouTube
+// accepts only about one new session in ten (#471).
+const exitCandidates = 10
 
 func (e *egressRotation) waitUp(ctx context.Context) bool {
 	time.Sleep(e.settle)

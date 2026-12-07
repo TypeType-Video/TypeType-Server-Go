@@ -8,7 +8,12 @@ import (
 // replace checks candidate sessions until YouTube accepts one, and only then promotes it: a session replaced without
 // a check is most likely on hold too, and would drop the one still serving viewers (#471).
 func (a *acceptance) replace(ctx context.Context, reason, last string, refused refusedAt) bool {
-	for attempt := 1; attempt <= a.tries; attempt++ {
+	return a.hunt(ctx, reason, last, refused, a.tries)
+}
+
+// hunt checks up to tries candidates and promotes the first one YouTube accepts.
+func (a *acceptance) hunt(ctx context.Context, reason, last string, refused refusedAt, tries int) bool {
+	for attempt := 1; attempt <= tries; attempt++ {
 		g, err := a.candidate(ctx)
 		ok := err == nil && a.passes(ctx, last, refused, g) && a.promote(ctx, g) == nil
 		a.s.Log.Warn("youtube_session replaced", "reason", reason, "attempt", attempt, "generation", g, "accepted", ok)
@@ -18,7 +23,7 @@ func (a *acceptance) replace(ctx context.Context, reason, last string, refused r
 			a.mu.Unlock()
 			return true
 		}
-		if attempt == a.tries {
+		if attempt == tries {
 			break
 		}
 		select {
