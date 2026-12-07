@@ -47,7 +47,7 @@ func newEgressRotation(s *Server) *egressRotation {
 	}
 	e := &egressRotation{s: s, url: strings.TrimRight(u, "/"), key: k, servers: servers, refused: map[string]time.Time{}, unknown: map[string]bool{},
 		settle: 3 * time.Second, wait: tunnelGiveUp, poll: 2 * time.Second}
-	e.accept = func(ctx context.Context, videoID string) bool { return s.acceptance.probe(ctx, videoID, checkAtMs) }
+	e.accept = func(ctx context.Context, videoID string) bool { return s.acceptance.probe(ctx, videoID, checkAtMs, "") }
 	e.forget = func() { s.Sabr.Token().Forget() }
 	return e
 }

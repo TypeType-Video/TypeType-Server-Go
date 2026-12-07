@@ -61,5 +61,9 @@ func (s *Server) renewForDownload(ctx context.Context, videoID string) {
 		s.downloadRenewals.Delete(videoID)
 		close(mine.done)
 	}()
+	if s.acceptance != nil {
+		s.acceptance.replaceFor(ctx, videoID)
+		return
+	}
 	s.Sabr.Token().Renew(context.WithoutCancel(ctx), videoID)
 }

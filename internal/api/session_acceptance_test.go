@@ -11,39 +11,53 @@ import (
 	"time"
 )
 
-// fakeChecks answers every probe from verdicts keyed "video@ms"; a key missing is a refusal. Renewing the session
-// switches to the next verdicts, if any.
+// fakeChecks answers every probe from verdicts keyed "video@ms"; a key missing is a refusal. verdicts[0] is the
+// session in use at the start, verdicts[n] the n-th candidate; promoting a candidate puts its verdicts in use.
 type fakeChecks struct {
 	mu       sync.Mutex
 	verdicts []map[string]bool
 	probes   []string
-	renewals int
+	built    int
+	promoted []string
+	inUse    int
 }
 
-func (f *fakeChecks) probe(_ context.Context, videoID string, atMs int64) bool {
+func (f *fakeChecks) probe(_ context.Context, videoID string, atMs int64, candidate string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	key := fmt.Sprintf("%s@%d", videoID, atMs)
 	f.probes = append(f.probes, key)
-	return f.verdicts[min(f.renewals, len(f.verdicts)-1)][key]
+	n := f.inUse
+	if candidate != "" {
+		fmt.Sscanf(candidate, "c%d", &n)
+	}
+	return f.verdicts[min(n, len(f.verdicts)-1)][key]
 }
 
-func (f *fakeChecks) renew(context.Context, string) {
+func (f *fakeChecks) candidate(context.Context) (string, error) {
 	f.mu.Lock()
-	f.renewals++
-	f.mu.Unlock()
+	defer f.mu.Unlock()
+	f.built++
+	return fmt.Sprintf("c%d", f.built), nil
+}
+
+func (f *fakeChecks) promote(_ context.Context, g string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.promoted = append(f.promoted, g)
+	fmt.Sscanf(g, "c%d", &f.inUse)
+	return nil
 }
 
 func (f *fakeChecks) seen() ([]string, int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.probes), f.renewals
+	return slices.Clone(f.probes), len(f.promoted)
 }
 
 func testAcceptance(f *fakeChecks, last string) *acceptance {
 	s := &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), refusals: newRefusals()}
-	a := &acceptance{s: s, tries: 1, probe: f.probe, renew: f.renew, lastVideo: last}
-	return a
+	return &acceptance{s: s, tries: 1, probe: f.probe, candidate: f.candidate, promote: f.promote, lastVideo: last}
 }
 
 func waitIdle(t *testing.T, a *acceptance) {

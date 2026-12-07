@@ -1,6 +1,7 @@
 package sabr
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -75,32 +76,73 @@ func (s *Session) noteProtection(status int32) {
 	}
 }
 
+// TokenState is the token service's current session: its generation, and whether its identity nears YouTube's
+// hourly player limit, so a candidate session should be checked and promoted.
+type TokenState struct {
+	Generation string `json:"generation"`
+	RenewalDue bool   `json:"renewalDue"`
+}
+
 // Generation is the token service's current session generation for a video, as TypetypeTokenSabrTokenClient.fetch.
 func (t *Token) Generation(ctx context.Context, videoID string, refresh bool) (string, error) {
+	st, err := t.State(ctx, videoID, refresh)
+	return st.Generation, err
+}
+
+func (t *Token) State(ctx context.Context, videoID string, refresh bool) (TokenState, error) {
+	var st TokenState
 	if t.base == "" {
-		return "", ErrNoToken
+		return st, ErrNoToken
 	}
 	u := t.base + "/potoken?videoId=" + url.QueryEscape(videoID)
 	if refresh {
 		u += "&refresh=true"
 	}
 	req, _ := http.NewRequestWithContext(ctx, "GET", u, nil)
+	return st, t.do(req, "/potoken", &st)
+}
+
+// Candidate asks the token service for a new session that serves no one until Promote, and returns its generation.
+func (t *Token) Candidate(ctx context.Context) (string, error) {
+	if t.base == "" {
+		return "", ErrNoToken
+	}
+	req, _ := http.NewRequestWithContext(ctx, "POST", t.base+"/potoken/candidate", nil)
+	var st TokenState
+	err := t.do(req, "/potoken/candidate", &st)
+	return st.Generation, err
+}
+
+// Promote makes the candidate session the token service's current one, and drops the playback infos of the
+// session it replaces.
+func (t *Token) Promote(ctx context.Context, generation string) error {
+	if t.base == "" {
+		return ErrNoToken
+	}
+	body, _ := json.Marshal(map[string]string{"generation": generation})
+	req, _ := http.NewRequestWithContext(ctx, "POST", t.base+"/potoken/promote", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if err := t.do(req, "/potoken/promote", nil); err != nil {
+		return err
+	}
+	t.Forget()
+	return nil
+}
+
+func (t *Token) do(req *http.Request, path string, into any) error {
 	res, err := t.client.Do(req)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
 		io.Copy(io.Discard, res.Body)
-		return "", fmt.Errorf("token /potoken HTTP %d", res.StatusCode)
+		return fmt.Errorf("token %s HTTP %d", path, res.StatusCode)
 	}
-	var out struct {
-		Generation string `json:"generation"`
+	if into == nil {
+		return nil
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&out); err != nil {
-		return "", err
-	}
-	return out.Generation, nil
+	return json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(into)
 }
 
 // Renew is SabrSessionStore.renewTokenSession: ask the token service for a new session and wait, at most 45 s,

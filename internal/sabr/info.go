@@ -271,13 +271,33 @@ func isDone(c *infoCall) bool {
 	}
 }
 
+// Fresh asks the token service for a session of the video past the shared cache, from the candidate session when
+// one is given: what YouTube says of a session now, not of the one a cached playback info was minted with.
+func (t *Token) Fresh(ctx context.Context, videoID, candidate string) (*Info, error) {
+	if t.base == "" {
+		return nil, ErrNoToken
+	}
+	q := url.Values{"client": {"MWEB"}, "videoId": {videoID}, "isolated": {"true"}}
+	if candidate != "" {
+		q.Set("candidate", candidate)
+	}
+	return t.request(ctx, videoID, "GET", "/youtube/sabr/session?"+q.Encode(), nil)
+}
+
 func (t *Token) fetch(ctx context.Context, videoID, reload string) (*Info, error) {
-	var req *http.Request
 	if reload == "" {
-		req, _ = http.NewRequestWithContext(ctx, "GET", t.base+"/youtube/sabr/session?client=MWEB&videoId="+url.QueryEscape(videoID), nil)
+		return t.request(ctx, videoID, "GET", "/youtube/sabr/session?client=MWEB&videoId="+url.QueryEscape(videoID), nil)
+	}
+	body, _ := json.Marshal(map[string]string{"videoId": videoID, "client": "MWEB", "reloadPlaybackParams": reload})
+	return t.request(ctx, videoID, "POST", "/youtube/sabr/session/reload", body)
+}
+
+func (t *Token) request(ctx context.Context, videoID, method, path string, body []byte) (*Info, error) {
+	var req *http.Request
+	if body == nil {
+		req, _ = http.NewRequestWithContext(ctx, method, t.base+path, nil)
 	} else {
-		body, _ := json.Marshal(map[string]string{"videoId": videoID, "client": "MWEB", "reloadPlaybackParams": reload})
-		req, _ = http.NewRequestWithContext(ctx, "POST", t.base+"/youtube/sabr/session/reload", bytes.NewReader(body))
+		req, _ = http.NewRequestWithContext(ctx, method, t.base+path, bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 	}
 	res, err := t.client.Do(req)
