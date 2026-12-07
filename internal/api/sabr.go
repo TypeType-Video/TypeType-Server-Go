@@ -131,6 +131,10 @@ func (s *Server) respondPrepared(w http.ResponseWriter, r *http.Request, ss *sab
 			resumeRefused(w, r, s.refusals.refused(ss.VideoID, time.Now()))
 			return
 		}
+		if rs, _ := s.blocks.get(ss.VideoID); kind == sabr.FailVideoBlocked && rs != nil {
+			s.writeBlocked(w, r, ss.VideoID, rs)
+			return
+		}
 		sabrFailure(w, r, kind)
 		return
 	}
@@ -163,6 +167,7 @@ func sabrFailure(w http.ResponseWriter, r *http.Request, kind string) {
 		sabr.FailSessionChanged:  {503, "The YouTube session changed, create a new playback session", "sabr_session_expired", "2"},
 		sabr.FailUpstreamTimeout: {503, "YouTube did not answer in time", "sabr_upstream_timeout", "5"},
 		sabr.FailContentMissing:  {422, "SABR playback is not available for this video", "sabr_content_unavailable", ""},
+		sabr.FailVideoBlocked:    {404, "YouTube does not play this video", "content_unavailable", ""},
 	}
 	v, ok := m[kind]
 	if !ok {
@@ -228,6 +233,10 @@ func (s *Server) sabrCreate(w http.ResponseWriter, r *http.Request) {
 	infoAt := time.Since(began)
 	if err != nil {
 		s.Log.Warn("sabr info", "videoId", videoID, "err", err)
+		if rs := s.videoBlock(r.Context(), videoID, err); rs != nil {
+			s.writeBlocked(w, r, videoID, rs)
+			return
+		}
 		plain(w, r, http.StatusUnprocessableEntity, "SABR probe failed")
 		return
 	}

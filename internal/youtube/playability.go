@@ -1,6 +1,9 @@
 package youtube
 
-import "strings"
+import (
+	"context"
+	"strings"
+)
 
 // Restriction is why YouTube refused to play a video, with the code TypeType's API answers for it.
 type Restriction struct {
@@ -89,4 +92,14 @@ func sanitized(code, raw string) *Restriction {
 		msg = signInRequired
 	}
 	return &Restriction{code, msg}
+}
+
+// Playability asks the web player alone whether YouTube plays a video, as a second opinion on a refusal another
+// client got.
+func (c *Client) Playability(ctx context.Context, id string) (*Restriction, error) {
+	v, err := c.call(ctx, Web, "player", map[string]any{"videoId": id, "contentCheckOk": true, "racyCheckOk": true}, playerSkip)
+	if err != nil {
+		return nil, err
+	}
+	return CheckPlayability(Obj(v, "playabilityStatus")), nil
 }

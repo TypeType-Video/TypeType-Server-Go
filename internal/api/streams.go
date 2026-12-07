@@ -182,6 +182,10 @@ func (s *Server) youtubeBootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.Log.Warn("bootstrap", "videoId", id, "err", err)
+		if rs := s.videoBlock(ctx, id, err); rs != nil {
+			s.writeBlocked(w, r, id, rs)
+			return
+		}
 		httpx.Error(w, r, http.StatusBadGateway, "SABR bootstrap metadata unavailable", "error")
 		return
 	}
@@ -352,17 +356,13 @@ func (s *Server) youtubeStream(w http.ResponseWriter, r *http.Request, live bool
 		if len(resp.VideoOnlyStreams) == 0 && len(resp.AudioStreams) == 0 && len(resp.VideoStreams) == 0 && resp.HlsURL == "" {
 			if rs := resp.restriction; rs != nil && (rs.Code == "age_restricted" || rs.Code == "members_only") {
 				requiresSession.Store(id, true)
-				if s.youtubeCrypto() != nil {
-					if s.hasYoutubeSession(r.Context(), user) {
-						s.writeAccountStream(w, r, user, id, raw, &resp)
-						return
-					}
-					httpx.Error(w, r, http.StatusBadRequest, "Connect YouTube to access this video", "youtube_session_required")
+				if s.hasYoutubeSession(r.Context(), user) {
+					s.writeAccountStream(w, r, user, id, raw, &resp)
 					return
 				}
 			}
 			if resp.restriction != nil {
-				writeRestriction(w, r, resp.restriction)
+				s.writeBlocked(w, r, id, resp.restriction)
 				return
 			}
 			w.Header().Set("Retry-After", "15")

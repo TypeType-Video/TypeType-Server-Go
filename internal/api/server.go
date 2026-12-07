@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -68,6 +69,7 @@ type Server struct {
 	plugins          *plugins.Manager
 	pluginHTTP       *http.Client
 	refusals         *refusals
+	blocks           *blocks
 }
 
 type zones struct {
@@ -97,6 +99,10 @@ func New(cfg *config.Config, db *pgxpool.Pool, c *cache.Cache, log *slog.Logger)
 	srv.warm = newWarmup(srv)
 	srv.startMirrorWatch()
 	srv.refusals = newRefusals()
+	srv.blocks = newBlocks()
+	srv.Sabr.SetVideoBlock(func(ctx context.Context, videoID string, err error) bool {
+		return srv.videoBlock(ctx, videoID, err) != nil
+	})
 	srv.startPlugins()
 	srv.startHomeWarm()
 	srv.startBiliRefresh()
