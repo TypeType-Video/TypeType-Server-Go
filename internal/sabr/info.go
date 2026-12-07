@@ -290,7 +290,7 @@ func (t *Token) fetch(ctx context.Context, videoID, reload string) (*Info, error
 		return nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("token session HTTP %d: %.200s", res.StatusCode, raw)
+		return nil, tokenError(res.StatusCode, raw)
 	}
 	return parseSession(videoID, raw)
 }

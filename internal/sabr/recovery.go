@@ -22,6 +22,31 @@ func (st *Store) SetOnHold(f func(reason, videoID string, atMs int64)) {
 	st.mu.Unlock()
 }
 
+// SetVideoBlock registers how a refused session tells a video YouTube refuses to everyone from a session it no
+// longer serves; such a video is no reason to put the session on hold.
+func (st *Store) SetVideoBlock(f func(ctx context.Context, videoID string, err error) bool) {
+	st.mu.Lock()
+	st.onBlock = f
+	st.mu.Unlock()
+}
+
+func (st *Store) videoBlocked(ctx context.Context, videoID string, err error) bool {
+	st.mu.Lock()
+	f := st.onBlock
+	st.mu.Unlock()
+	return f != nil && f(ctx, videoID, err)
+}
+
+// failReload ends a session whose reload the token service could not mint: a video YouTube refuses to everyone
+// ends it for good, anything else is the session YouTube no longer serves.
+func (s *Session) failReload(ctx context.Context, err error) {
+	if s.store.videoBlocked(ctx, s.VideoID, err) {
+		s.fail(FailVideoBlocked, "reload: "+err.Error())
+		return
+	}
+	s.fail(FailSessionChanged, "reload: "+err.Error())
+}
+
 func (st *Store) hold(reason, videoID, userID string, atMs int64) {
 	if userID == ProbeUser {
 		return

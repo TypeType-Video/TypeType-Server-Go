@@ -88,6 +88,7 @@ const (
 	FailSessionChanged  = "provider_session_changed"
 	FailUpstreamTimeout = "upstream_timeout"
 	FailContentMissing  = "content_unavailable"
+	FailVideoBlocked    = "video_blocked"
 	FailUnknown         = "unknown"
 )
 

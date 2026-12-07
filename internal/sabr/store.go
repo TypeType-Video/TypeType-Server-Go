@@ -26,6 +26,7 @@ type Store struct {
 	prewarm  map[string]prewarmed
 	taken    map[string]prewarmed
 	onHold   func(reason, videoID string, atMs int64)
+	onBlock  func(ctx context.Context, videoID string, err error) bool
 	onRound  func(videoID string, t RoundTiming)
 }
 

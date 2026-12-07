@@ -182,7 +182,7 @@ func (s *Session) run(ctx context.Context) {
 		case res.reload != "":
 			next, err := s.store.token.Reload(ctx, s.VideoID, res.reload)
 			if err != nil {
-				s.fail(FailSessionChanged, "reload: "+err.Error())
+				s.failReload(ctx, err)
 				return
 			}
 			s.mu.Lock()
