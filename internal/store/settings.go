@@ -85,7 +85,7 @@ func (s *Settings) Normalize() {
 	if s.DefaultLandingPage == "" || isBlank(s.DefaultLandingPage) {
 		s.DefaultLandingPage = "home"
 	}
-	if !inSet(s.VideoGridColumns, 0, 4, 5, 6) {
+	if !inSet(s.VideoGridColumns, 0, 4, 5, 6, 7) {
 		s.VideoGridColumns = 0
 	}
 	if !inSet(s.RelatedVideoSize, "default", "large") {
