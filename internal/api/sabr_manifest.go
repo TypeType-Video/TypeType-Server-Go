@@ -157,8 +157,7 @@ func (s *Server) legacyMedia(isInit bool) http.HandlerFunc {
 			plain(w, r, http.StatusBadRequest, "Invalid seq")
 			return
 		}
-		ss.Pull(itag, seq)
-		seg, ok := ss.Media(r.Context(), itag, seq, legacySegmentWait)
+		seg, ok := ss.PullMedia(r.Context(), itag, seq, legacySegmentWait)
 		if !ok {
 			plain(w, r, http.StatusNotFound, "Segment not available")
 			return

@@ -207,15 +207,7 @@ func (c *Client) call(ctx context.Context, ci ClientInfo, endpoint string, body 
 	}
 	body["context"] = map[string]any{"client": client}
 	b, _ := json.Marshal(body)
-	req, _ := http.NewRequestWithContext(ctx, "POST", "https://www.youtube.com/youtubei/v1/"+endpoint+"?prettyPrint=false", bytes.NewReader(b))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", ci.UA)
-	req.Header.Set("X-YouTube-Client-Name", strconv.Itoa(ci.ID))
-	req.Header.Set("X-YouTube-Client-Version", ci.Version)
-	if visitor != "" {
-		req.Header.Set("X-Goog-Visitor-Id", visitor)
-	}
-	res, err := c.http.Do(req)
+	res, err := c.send(ctx, ci, endpoint, b, visitor)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +218,27 @@ func (c *Client) call(ctx context.Context, ci ClientInfo, endpoint string, body 
 		return nil, fmt.Errorf("%w %d on %s", ErrStatus, res.StatusCode, endpoint)
 	}
 	return decodePruned(res.Body, skip)
+}
+
+// send posts once more after a transport error: a single refused handshake would otherwise fail the page, and the
+// public cache then keeps refusing it for 30 seconds. Every endpoint sent through call only reads.
+func (c *Client) send(ctx context.Context, ci ClientInfo, endpoint string, b []byte, visitor string) (*http.Response, error) {
+	var err error
+	for range 2 {
+		req, _ := http.NewRequestWithContext(ctx, "POST", "https://www.youtube.com/youtubei/v1/"+endpoint+"?prettyPrint=false", bytes.NewReader(b))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("User-Agent", ci.UA)
+		req.Header.Set("X-YouTube-Client-Name", strconv.Itoa(ci.ID))
+		req.Header.Set("X-YouTube-Client-Version", ci.Version)
+		if visitor != "" {
+			req.Header.Set("X-Goog-Visitor-Id", visitor)
+		}
+		var res *http.Response
+		if res, err = c.http.Do(req); err == nil || ctx.Err() != nil {
+			return res, err
+		}
+	}
+	return nil, err
 }
 
 // Reset drops the visitor id, the remembered comment tokens and the idle connections, after the egress changed.

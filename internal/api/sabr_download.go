@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -36,40 +37,25 @@ func writeFrame(w io.Writer, kind byte, itag, seq int, data []byte) error {
 	return err
 }
 
-type dlTrack struct {
-	f               *sabr.Format
-	next, end, size int
-	times           []sabr.SegTime
-}
+type emitFunc func(kind byte, itag, seq int, data []byte) error
 
-// boundary is SabrDownloadRange.boundarySequence: the first sequence of part p of parts.
-func (t *dlTrack) boundary(p, parts int) (int, error) {
-	if parts == 1 || p == 0 {
-		return 1, nil
-	}
-	if t.size >= parts {
-		return 1 + t.size*p/parts, nil
-	}
-	dur := t.f.DurationMs.Int()
-	if dur <= 0 {
-		return 0, errors.New("SABR duration is required for multipart downloads")
-	}
-	at := dur * int64(p) / int64(parts)
-	for i, st := range t.times {
-		if st.StartMs >= at {
-			return i + 1, nil
-		}
-	}
-	return t.size + 1, nil
+type dlTrack struct {
+	f          *sabr.Format
+	next, size int
+	atMs       int64
+	done       bool
 }
 
 // downloadSabr is SabrDownloadStreamer.stream over a session the request owns: the initialization of each track,
-// then the part's media segments of both tracks in play order. The pump follows the segment asked for, so the
-// session keeps the playback lead and back buffer and never holds the whole file.
-// emit receives each frame; it returns an error to stop the download.
-type emitFunc func(kind byte, itag, seq int, data []byte) error
-
-func downloadSabr(ctx context.Context, ss *sabr.Session, formats []*sabr.Format, part, parts int, emit emitFunc) error {
+// then the part's media segments of both tracks in play order. A part holds the segments that really start inside
+// its time range: its session starts at the range start, it begins with the first segment starting there and stops
+// at the first one starting at the next range, so the parts neither overlap nor leave a gap. The pump follows the
+// segment asked for, so the session keeps the playback lead and back buffer and never holds the whole file.
+func downloadSabr(ctx context.Context, ss *sabr.Session, formats []*sabr.Format, part, parts int, durMs int64, emit emitFunc) error {
+	from, until := durMs*int64(part)/int64(parts), int64(-1)
+	if part+1 < parts {
+		until = durMs * int64(part+1) / int64(parts)
+	}
 	tracks := make([]*dlTrack, 0, len(formats))
 	for _, f := range formats {
 		data, ok := ss.Init(ctx, f.Itag, 20*time.Second)
@@ -83,23 +69,19 @@ func downloadSabr(ctx context.Context, ss *sabr.Session, formats []*sabr.Format,
 		if len(times) == 0 {
 			return errors.New("SABR download could not read the segment count")
 		}
-		t := &dlTrack{f: f, size: len(times), times: times}
-		var err error
-		if t.next, err = t.boundary(part, parts); err != nil {
-			return err
-		}
-		t.end = t.size + 1
-		if part+1 < parts {
-			if t.end, err = t.boundary(part+1, parts); err != nil {
-				return err
+		t := &dlTrack{f: f, size: len(times), next: 1, atMs: from}
+		if part > 0 {
+			if t.next, ok = ss.FirstFrom(ctx, f.Itag, from, 30*time.Second); !ok {
+				return errors.New("SABR download found no segment at " + strconv.FormatInt(from, 10) + " ms for itag " + strconv.Itoa(f.Itag))
 			}
 		}
+		t.done = t.next > t.size
 		tracks = append(tracks, t)
 	}
 	for {
 		var t *dlTrack
 		for _, c := range tracks {
-			if c.next < c.end && (t == nil || float64(c.next-1)/float64(c.size) < float64(t.next-1)/float64(t.size)) {
+			if !c.done && (t == nil || c.atMs < t.atMs) {
 				t = c
 			}
 		}
@@ -112,14 +94,23 @@ func downloadSabr(ctx context.Context, ss *sabr.Session, formats []*sabr.Format,
 			if kind, msg := ss.Failure(); kind != "" {
 				return errors.New("SABR download failed: " + msg)
 			}
-			return errors.New("SABR download stalled without receiving media")
+			st := ss.TrackState(t.f.Itag)
+			return fmt.Errorf("SABR download stalled without receiving media: itag %d wants segment %d of %d, session has up to %d",
+				t.f.Itag, t.next, t.size, st.MaxSegment)
+		}
+		if until >= 0 && seg.StartMs >= until {
+			seg.Release()
+			t.done = true
+			continue
 		}
 		err := emit(frameMedia, t.f.Itag, t.next, seg.Data())
+		t.atMs = seg.StartMs + seg.DurMs
 		seg.Release()
 		if err != nil {
 			return err
 		}
 		t.next++
+		t.done = t.next > t.size
 	}
 	return emit(frameComplete, 0, 0, nil)
 }
@@ -148,24 +139,11 @@ func (s *Server) sabrDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	audioOnly := strings.EqualFold(q.Get("audioOnly"), "true")
-	info, audio, video, owner, ok := s.sabrSelect(w, r, videoID)
+	ss, formats, dur, ok := s.openDownload(w, r, videoID, part, parts, audioOnly)
 	if !ok {
 		return
 	}
-	var start int64
-	if part > 0 {
-		dur := audio.DurationMs.Int()
-		if !audioOnly {
-			dur = max(dur, video.DurationMs.Int())
-		}
-		start = max(dur, 0) * int64(part) / int64(parts)
-	}
-	ss := s.Sabr.Create(info, videoID, owner, video, audio, start, audioOnly, 0)
 	defer s.Sabr.Release(ss)
-	formats := []*sabr.Format{audio}
-	if !audioOnly {
-		formats = append(formats, video)
-	}
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("Content-Type", "application/vnd.typetype.sabr-download")
@@ -178,7 +156,7 @@ func (s *Server) sabrDownload(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush()
 	}
-	if err := downloadSabr(r.Context(), ss, formats, part, parts, emit); err != nil && r.Context().Err() == nil {
+	if err := downloadSabr(r.Context(), ss, formats, part, parts, dur, emit); err != nil && r.Context().Err() == nil {
 		s.Log.Warn("sabr_download_failed", "videoId", videoID, "part", strconv.Itoa(part+1)+"/"+strconv.Itoa(parts), "reason", err.Error())
 	}
 }

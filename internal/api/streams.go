@@ -149,6 +149,7 @@ func (s *Server) streamRoutes(rt *Router) {
 	rt.Handle("GET", "/streams/youtube/sabr/bootstrap", s.youtubeBootstrap)
 	rt.Handle("GET", "/streams/audio-only", s.audioOnly)
 	rt.Handle("GET", "/streams/audio-only/source", s.audioSource)
+	rt.Handle("GET", "/streams/audio-only/hls", s.audioHLS)
 	rt.Handle("HEAD", "/streams/audio-only/source", s.audioSource)
 	s.sabrManifestRoutes(rt)
 	s.sabrSessionRoutes(rt)
@@ -181,6 +182,10 @@ func (s *Server) youtubeBootstrap(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.Log.Warn("bootstrap", "videoId", id, "err", err)
+		if rs := s.videoBlock(ctx, id, err); rs != nil {
+			s.writeBlocked(w, r, id, rs)
+			return
+		}
 		httpx.Error(w, r, http.StatusBadGateway, "SABR bootstrap metadata unavailable", "error")
 		return
 	}
@@ -237,7 +242,8 @@ func sabrStreams(id string, in *sabr.Info) ([]videoStream, []audioStream) {
 			}
 			v := videoStream{MimeType: container, Format: formatName(container), Resolution: res, Codec: codec(f.MimeType),
 				IsVideoOnly: true, Itag: f.Itag, Width: max(f.Width, 0), Height: max(f.Height, 0), DeliveryMethod: "sabr",
-				ManifestURL: strp(manifest), SabrSessionURL: strp("/sabr/session/" + id + "?videoItag=" + strconv.Itoa(f.Itag))}
+				ContentLength: f.Size.Int(),
+				ManifestURL:   strp(manifest), SabrSessionURL: strp("/sabr/session/" + id + "?videoItag=" + strconv.Itoa(f.Itag))}
 			if f.Bitrate > 0 {
 				b := f.Bitrate
 				v.Bitrate = &b
@@ -253,7 +259,8 @@ func sabrStreams(id string, in *sabr.Info) ([]videoStream, []audioStream) {
 			}
 			_, sub, _ := strings.Cut(container, "/")
 			a := audioStream{MimeType: container, Format: strings.ToUpper(sub), Codec: codec(f.MimeType), Itag: f.Itag,
-				AudioTrackID: f.AudioTrackID(), IsOriginal: f.IsOriginal(), DeliveryMethod: "sabr", ManifestURL: strp(manifest)}
+				AudioTrackID: f.AudioTrackID(), IsOriginal: f.IsOriginal(), DeliveryMethod: "sabr", ManifestURL: strp(manifest),
+				ContentLength: f.Size.Int()}
 			session := "/sabr/session/" + id + "?audioItag=" + strconv.Itoa(f.Itag)
 			if track != "" {
 				session += "&audioTrackId=" + url.QueryEscape(track)
@@ -349,17 +356,13 @@ func (s *Server) youtubeStream(w http.ResponseWriter, r *http.Request, live bool
 		if len(resp.VideoOnlyStreams) == 0 && len(resp.AudioStreams) == 0 && len(resp.VideoStreams) == 0 && resp.HlsURL == "" {
 			if rs := resp.restriction; rs != nil && (rs.Code == "age_restricted" || rs.Code == "members_only") {
 				requiresSession.Store(id, true)
-				if s.youtubeCrypto() != nil {
-					if s.hasYoutubeSession(r.Context(), user) {
-						s.writeAccountStream(w, r, user, id, raw, &resp)
-						return
-					}
-					httpx.Error(w, r, http.StatusBadRequest, "Connect YouTube to access this video", "youtube_session_required")
+				if s.hasYoutubeSession(r.Context(), user) {
+					s.writeAccountStream(w, r, user, id, raw, &resp)
 					return
 				}
 			}
 			if resp.restriction != nil {
-				writeRestriction(w, r, resp.restriction)
+				s.writeBlocked(w, r, id, resp.restriction)
 				return
 			}
 			w.Header().Set("Retry-After", "15")

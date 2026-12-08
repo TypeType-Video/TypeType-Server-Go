@@ -661,3 +661,63 @@ ALTER TABLE bilibili_sessions ADD COLUMN IF NOT EXISTS encrypted_pending_confirm
 ALTER TABLE bilibili_sessions ADD COLUMN IF NOT EXISTS refresh_checked_at BIGINT NOT NULL DEFAULT 0;
 --
 ALTER TABLE bilibili_sessions ADD COLUMN IF NOT EXISTS refresh_claimed_until BIGINT NOT NULL DEFAULT 0;
+--
+-- Accounts made before Auto became the default quality keep 1080p. Checking the column default makes this run once:
+-- the next statement sets it to auto, and a fresh base is created with auto already.
+INSERT INTO settings (user_id, default_quality)
+SELECT u.id, '1080p' FROM users u
+WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.user_id = u.id)
+  AND (SELECT column_default FROM information_schema.columns
+       WHERE table_name = 'settings' AND column_name = 'default_quality') = '''1080p''::text';
+--
+ALTER TABLE settings ALTER COLUMN default_quality SET DEFAULT 'auto';
+--
+-- Hiding live streams used to hide scheduled ones too: accounts that hid them keep both hidden. The copy runs only
+-- when the column is added, so a later choice is never overwritten.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_name = 'settings' AND column_name = 'hide_subscription_upcoming_streams') THEN
+    ALTER TABLE settings ADD COLUMN hide_subscription_upcoming_streams BOOLEAN NOT NULL DEFAULT false;
+    UPDATE settings SET hide_subscription_upcoming_streams = hide_subscription_live_streams;
+  END IF;
+END $$;
+ALTER TABLE admin_settings ADD COLUMN IF NOT EXISTS privacy_notice TEXT NULL;
+CREATE TABLE IF NOT EXISTS plugin_service_ids (
+    plugin_id TEXT PRIMARY KEY,
+    service_id INTEGER NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS plugins (
+    id TEXT PRIMARY KEY REFERENCES plugin_service_ids (plugin_id),
+    tier TEXT NOT NULL,
+    source_url TEXT NOT NULL DEFAULT '',
+    repository TEXT NOT NULL DEFAULT '',
+    commit_sha TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    wasm BYTEA NOT NULL,
+    attested BOOLEAN NOT NULL DEFAULT false,
+    previous_version TEXT NULL,
+    previous_sha256 TEXT NULL,
+    previous_commit_sha TEXT NULL,
+    previous_wasm BYTEA NULL,
+    enabled BOOLEAN NOT NULL DEFAULT true,
+    quarantined BOOLEAN NOT NULL DEFAULT false,
+    approved_policy JSONB NOT NULL,
+    settings JSONB NOT NULL DEFAULT '{}',
+    last_error TEXT NOT NULL DEFAULT '',
+    installed_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plugin_sources (
+    url TEXT PRIMARY KEY,
+    tier TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    acknowledged_at BIGINT NULL
+);
+CREATE TABLE IF NOT EXISTS plugin_system (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    enabled BOOLEAN NOT NULL,
+    changed_at BIGINT NOT NULL
+);
+ALTER TABLE plugins ADD COLUMN IF NOT EXISTS icon BYTEA NULL;

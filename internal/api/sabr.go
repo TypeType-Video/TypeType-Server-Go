@@ -127,8 +127,19 @@ func (s *Server) respondPrepared(w http.ResponseWriter, r *http.Request, ss *sab
 	if kind, msg := ss.Failure(); kind != "" {
 		s.Log.Warn("sabr session failed", "videoId", ss.VideoID, "kind", kind, "msg", msg)
 		s.Sabr.Release(ss)
+		if kind == sabr.FailUpstreamRefused && start > 0 {
+			resumeRefused(w, r, s.refusals.refused(ss.VideoID, time.Now()))
+			return
+		}
+		if rs, _ := s.blocks.get(ss.VideoID); kind == sabr.FailVideoBlocked && rs != nil {
+			s.writeBlocked(w, r, ss.VideoID, rs)
+			return
+		}
 		sabrFailure(w, r, kind)
 		return
+	}
+	if ready && start > 0 {
+		s.refusals.played(ss.VideoID)
 	}
 	resp := playbackResponse{SessionID: ss.ID, VideoID: ss.VideoID, VideoItag: ss.Video.Itag, AudioItag: ss.Audio.Itag,
 		AudioTrackID: ss.Audio.AudioTrackID(), StartTimeMs: start, Generation: ss.Generation(), Ready: ready, Status: "preparing"}
@@ -156,6 +167,7 @@ func sabrFailure(w http.ResponseWriter, r *http.Request, kind string) {
 		sabr.FailSessionChanged:  {503, "The YouTube session changed, create a new playback session", "sabr_session_expired", "2"},
 		sabr.FailUpstreamTimeout: {503, "YouTube did not answer in time", "sabr_upstream_timeout", "5"},
 		sabr.FailContentMissing:  {422, "SABR playback is not available for this video", "sabr_content_unavailable", ""},
+		sabr.FailVideoBlocked:    {404, "YouTube does not play this video", "content_unavailable", ""},
 	}
 	v, ok := m[kind]
 	if !ok {
@@ -177,6 +189,13 @@ func (s *Server) sabrCreate(w http.ResponseWriter, r *http.Request) {
 	user := s.optionalUserID(r)
 	p := readPlaybackRequest(r)
 	start := p.start()
+	if start > 0 {
+		if left := s.refusals.wait(videoID, time.Now()); left > 0 {
+			s.Log.Info("sabr_resume_waits", "videoId", videoID, "startMs", start, "retryMs", left.Milliseconds())
+			resumeRefused(w, r, left)
+			return
+		}
+	}
 	key := prewarmKey(user, videoID, p, start)
 	isPrewarm := r.URL.Query().Get("prewarm") == "true"
 	asked := time.Now()
@@ -214,6 +233,10 @@ func (s *Server) sabrCreate(w http.ResponseWriter, r *http.Request) {
 	infoAt := time.Since(began)
 	if err != nil {
 		s.Log.Warn("sabr info", "videoId", videoID, "err", err)
+		if rs := s.videoBlock(r.Context(), videoID, err); rs != nil {
+			s.writeBlocked(w, r, videoID, rs)
+			return
+		}
 		plain(w, r, http.StatusUnprocessableEntity, "SABR probe failed")
 		return
 	}

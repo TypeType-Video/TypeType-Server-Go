@@ -29,6 +29,7 @@ type Format struct {
 	QualityLabel string `json:"qualityLabel"`
 	AudioQuality string `json:"audioQuality"`
 	DurationMs   flex   `json:"approxDurationMs"`
+	Size         flex   `json:"contentLength"`
 	AudioTrack   *struct {
 		ID           string `json:"id"`
 		DisplayName  string `json:"displayName"`
@@ -131,6 +132,7 @@ type tokenSession struct {
 	DurationMs    int64    `json:"durationMs"`
 	HlsManifest   *string  `json:"hlsManifestUrl"`
 	TokenGenerate string   `json:"tokenGeneration"`
+	UserAgent     string   `json:"userAgent"`
 	Metadata      Meta     `json:"metadata"`
 }
 
@@ -155,6 +157,9 @@ func parseSession(videoID string, raw []byte) (*Info, error) {
 		Meta: t.Metadata}
 	if t.HlsManifest != nil {
 		in.HlsURL = *t.HlsManifest
+	}
+	if t.UserAgent != "" {
+		in.UserAgent = t.UserAgent
 	}
 	if u, err := url.Parse(t.URL); err == nil {
 		if v := u.Query().Get("cver"); v != "" {
@@ -238,26 +243,61 @@ func (t *Token) Info(ctx context.Context, videoID string) (*Info, error) {
 	}
 }
 
-// Reload answers the playback params YouTube asked for in a reload part with a fresh session.
+// Reload answers the playback params YouTube asked for in a reload part with a fresh session. When the reload is
+// refused the cached session is dropped: YouTube asked for a reload because it is stale, and keeping it would send
+// every next playback of the video into the same reload.
 func (t *Token) Reload(ctx context.Context, videoID, params string) (*Info, error) {
 	in, err := t.fetch(ctx, videoID, params)
-	if err == nil {
-		t.mu.Lock()
-		c := &infoCall{done: make(chan struct{}), info: in}
-		close(c.done)
-		t.cache[videoID] = c
-		t.mu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err != nil {
+		if c := t.cache[videoID]; c != nil && isDone(c) {
+			delete(t.cache, videoID)
+		}
+		return nil, err
 	}
-	return in, err
+	c := &infoCall{done: make(chan struct{}), info: in}
+	close(c.done)
+	t.cache[videoID] = c
+	return in, nil
+}
+
+func isDone(c *infoCall) bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// Fresh asks the token service for a session of the video past the shared cache, from the candidate session when
+// one is given: what YouTube says of a session now, not of the one a cached playback info was minted with.
+func (t *Token) Fresh(ctx context.Context, videoID, candidate string) (*Info, error) {
+	if t.base == "" {
+		return nil, ErrNoToken
+	}
+	q := url.Values{"client": {"MWEB"}, "videoId": {videoID}, "isolated": {"true"}}
+	if candidate != "" {
+		q.Set("candidate", candidate)
+	}
+	return t.request(ctx, videoID, "GET", "/youtube/sabr/session?"+q.Encode(), nil)
 }
 
 func (t *Token) fetch(ctx context.Context, videoID, reload string) (*Info, error) {
-	var req *http.Request
 	if reload == "" {
-		req, _ = http.NewRequestWithContext(ctx, "GET", t.base+"/youtube/sabr/session?client=MWEB&videoId="+url.QueryEscape(videoID), nil)
+		return t.request(ctx, videoID, "GET", "/youtube/sabr/session?client=MWEB&videoId="+url.QueryEscape(videoID), nil)
+	}
+	body, _ := json.Marshal(map[string]string{"videoId": videoID, "client": "MWEB", "reloadPlaybackParams": reload})
+	return t.request(ctx, videoID, "POST", "/youtube/sabr/session/reload", body)
+}
+
+func (t *Token) request(ctx context.Context, videoID, method, path string, body []byte) (*Info, error) {
+	var req *http.Request
+	if body == nil {
+		req, _ = http.NewRequestWithContext(ctx, method, t.base+path, nil)
 	} else {
-		body, _ := json.Marshal(map[string]string{"videoId": videoID, "client": "MWEB", "reloadPlaybackParams": reload})
-		req, _ = http.NewRequestWithContext(ctx, "POST", t.base+"/youtube/sabr/session/reload", bytes.NewReader(body))
+		req, _ = http.NewRequestWithContext(ctx, method, t.base+path, bytes.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 	}
 	res, err := t.client.Do(req)
@@ -270,7 +310,7 @@ func (t *Token) fetch(ctx context.Context, videoID, reload string) (*Info, error
 		return nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("token session HTTP %d: %.200s", res.StatusCode, raw)
+		return nil, tokenError(res.StatusCode, raw)
 	}
 	return parseSession(videoID, raw)
 }
