@@ -2,12 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/coder/websocket"
 )
 
 func buildFixture(t *testing.T) string {
@@ -92,5 +97,53 @@ func TestPlaybackForATestAccount(t *testing.T) {
 		case !strings.Contains(stdout.String(), c.out):
 			t.Fatalf("%v: output %s", c.args, stdout.String())
 		}
+	}
+}
+
+// TestSessionAgainstALocalGateway runs a whole session in the tool: the plugin opens its socket to a local plain
+// WebSocket server standing in for its approved host, answers the greeting with the user's secret, and the tool
+// prints each call without ever printing the secret.
+func TestSessionAgainstALocalGateway(t *testing.T) {
+	wasm := buildPlugin(t, "account")
+	const secret = "session-witness-secret-41d2"
+	identified := make(chan string, 1)
+	gw := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			return
+		}
+		ctx := context.Background()
+		c.Write(ctx, websocket.MessageText, []byte("hello"))
+		if _, b, err := c.Read(ctx); err == nil {
+			identified <- string(b)
+		}
+		c.Write(ctx, websocket.MessageText, []byte("ready"))
+		c.Read(ctx)
+	}))
+	defer gw.Close()
+	acct := filepath.Join(t.TempDir(), "account.json")
+	if err := os.WriteFile(acct, []byte(`{"secrets":{"token":"`+secret+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	args := []string{"session", "-account", acct, "-gateway", "gateway.example.org=" + gw.Listener.Addr().String(), "-wait", "2s",
+		wasm, "playing", "", "socket"}
+	if err := run(args, &stdout, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-identified:
+		if got != "identify:"+secret {
+			t.Fatalf("the gateway got %q", got)
+		}
+	default:
+		t.Fatalf("the plugin never identified: %s", stdout.String())
+	}
+	out := stdout.String()
+	if strings.Count(out, "socket_message ok") != 2 || !strings.Contains(out, "playback ok") {
+		t.Fatalf("calls: %s", out)
+	}
+	if strings.Contains(out+stderr.String(), secret) {
+		t.Fatal("the session printed the secret")
 	}
 }

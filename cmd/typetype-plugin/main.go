@@ -26,6 +26,7 @@ const usage = `usage:
   typetype-plugin run [flags] plugin.wasm trending [page]
   typetype-plugin run [flags] plugin.wasm resolve <url>
   typetype-plugin run [flags] plugin.wasm playback <playing|paused|stopped> [video url] [title]
+  typetype-plugin session [flags] plugin.wasm <playing|paused|stopped> [video url] [title]
 
 flags:
 `
@@ -52,6 +53,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 	settingsPath := fs.String("settings", "", "JSON file with the plugin settings, as an admin would set them")
 	verbose := fs.Bool("v", false, "print the plugin logs; logs of calls made for an account are never printed")
 	accountPath := fs.String("account", "", `JSON file with {"settings": {...}, "secrets": {...}}, as a user would fill them in`)
+	gateway := fs.String("gateway", "", "session: host=127.0.0.1:port sends the sockets of an approved host to a local plain WebSocket server")
+	wait := fs.Duration("wait", 30*time.Second, "session: how long to keep the session open for sockets and timers")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
@@ -74,6 +77,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: level}))
 	ctx := context.Background()
+	if args[0] == "session" {
+		acct, err := readAccount(*accountPath)
+		if err != nil {
+			return err
+		}
+		return session(ctx, wasm, settings, acct, *gateway, *wait, rest[1:], log, stdout)
+	}
 	rt := plugins.NewRuntime(plugins.Limits{}, &plugins.MemoryKV{}, log, "", "")
 	started := time.Now()
 	p, err := plugins.Open(ctx, rt, wasm, settings)
@@ -161,11 +171,10 @@ func call(ctx context.Context, p *plugins.Plugin, acct plugins.AccountRef, args 
 	case "resolve":
 		out = map[string]string{"kind": p.Resolve(ctx, arg(1))}
 	case plugins.FnPlayback:
-		state := arg(1)
-		if state != plugins.StatePlaying && state != plugins.StatePaused && state != plugins.StateStopped {
-			return errors.New("playback needs playing, paused or stopped")
+		ev, err := playbackEvent(args[1:])
+		if err != nil {
+			return err
 		}
-		ev := plugins.PlaybackEvent{State: state, VideoURL: arg(2), Title: arg(3), At: time.Now().UnixMilli()}
 		out, perr = p.PlaybackOnce(ctx, acct, ev)
 	default:
 		return fmt.Errorf("unknown function %q", args[0])
