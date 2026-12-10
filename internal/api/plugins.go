@@ -15,6 +15,7 @@ import (
 
 func (s *Server) startPlugins() {
 	key := sha256.Sum256([]byte("typetype.plugin-media." + s.Cfg.JWTSecret))
+	accountKey := sha256.Sum256([]byte("typetype.plugin-account." + s.Cfg.JWTSecret))
 	cfg := s.Cfg.Plugins
 	s.pluginHTTP = newPluginMediaClient(cfg.ProxyURL)
 	s.plugins = plugins.NewManager(s.DB, s.Cache, s.Log, plugins.Options{
@@ -24,6 +25,7 @@ func (s *Server) startPlugins() {
 			Instances: max(1, config.IntEnv("PLUGINS_INSTANCES", 4)),
 		},
 		Proxy: cfg.ProxyURL, CacheDir: cfg.CacheDir, MediaKey: key[:],
+		SecretKey: secretConfig("PLUGIN_SECRET_ENCRYPTION_KEY"), AccountKey: accountKey[:],
 	})
 	if s.DB != nil {
 		s.plugins.Start(context.Background(), cfg.OfficialIndex, cfg.CommunityIndex)

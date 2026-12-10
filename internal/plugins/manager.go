@@ -26,6 +26,8 @@ type Options struct {
 	Proxy          string
 	CacheDir       string
 	MediaKey       []byte
+	SecretKey      string
+	AccountKey     []byte
 }
 
 // Manager owns every installed plugin: it loads them, routes requests to them and applies admin changes.
@@ -34,6 +36,8 @@ type Manager struct {
 	st    *store
 	cat   *catalog
 	media *signer
+	vault *vault
+	links *links
 	log   *slog.Logger
 	admin sync.Mutex
 	on    atomic.Bool
@@ -53,7 +57,7 @@ func NewManager(db *pgxpool.Pool, kv KV, log *slog.Logger, o Options) *Manager {
 		compileDir = o.CacheDir + "/compiled"
 	}
 	return &Manager{rt: NewRuntime(o.Limits, kv, log, o.Proxy, compileDir), st: &store{db: db}, cat: newCatalog(),
-		media: &signer{key: o.MediaKey}, log: log, byID: map[string]*Plugin{},
+		media: &signer{key: o.MediaKey}, vault: newVault(o.SecretKey, o.AccountKey), links: &links{}, log: log, byID: map[string]*Plugin{},
 		bySvc: map[int]*Plugin{}, fails: map[string]string{}, ready: make(chan struct{})}
 }
 
@@ -68,6 +72,11 @@ func (m *Manager) Start(ctx context.Context, official, community string) {
 			m.log.Warn("plugin_sources", "err", err)
 		}
 		m.loadIcons(ctx)
+		if by, err := m.st.accountLinks(ctx); err == nil {
+			m.links.replace(by)
+		} else {
+			m.log.Warn("plugin_accounts", "err", err)
+		}
 		on, err := m.st.systemOn(ctx)
 		if err != nil {
 			m.log.Warn("plugin_system", "err", err)
