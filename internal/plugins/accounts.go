@@ -187,6 +187,9 @@ func (m *Manager) SetAccount(ctx context.Context, user, id string, c AccountChan
 
 // RemoveAccount turns a plugin off for user: their settings and secrets are deleted and their session ends.
 func (m *Manager) RemoveAccount(ctx context.Context, user, id string) error {
+	if m == nil {
+		return ErrNotForAccounts
+	}
 	if err := m.st.dropAccount(ctx, user, id); err != nil {
 		return err
 	}
