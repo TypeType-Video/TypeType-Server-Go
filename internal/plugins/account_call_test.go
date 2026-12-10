@@ -59,7 +59,7 @@ func accountPlugin(t *testing.T) (*Plugin, *leakTrap) {
 func play(p *Plugin, title string) (json.RawMessage, *Error) {
 	acct := AccountRef{ID: "opaque", Settings: map[string]string{"name": "me"}, Secrets: map[string]string{"token": witness}}
 	req := PlaybackRequest{Account: acct, Event: PlaybackEvent{State: StatePlaying, Title: title}}
-	return p.runFor(context.Background(), FnPlayback, "user-1", acct, req)
+	return p.runFor(context.Background(), FnPlayback, &accountCall{plugin: "dev.typetype.account", user: "user-1"}, acct, req)
 }
 
 func TestAccountCallKeepsTheSecretInsideThePlugin(t *testing.T) {

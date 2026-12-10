@@ -119,8 +119,11 @@ func (m *Manager) Accounts(ctx context.Context, user string) ([]AccountPlugin, e
 			continue
 		}
 		r, err := m.st.get(ctx, man.ID)
-		if err != nil || r == nil {
+		if err != nil {
 			return nil, err
+		}
+		if r == nil {
+			continue
 		}
 		a := AccountPlugin{ID: man.ID, Name: man.Name, Description: man.Description, Version: man.Version, Tier: r.Tier,
 			Icon: IconPath(p.ServiceID, m.IconVersion(p.ServiceID)), Receives: []string{FnPlayback}, Fetch: pol.Fetch,
@@ -144,7 +147,7 @@ func (m *Manager) Accounts(ctx context.Context, user string) ([]AccountPlugin, e
 }
 
 // SetAccount turns a plugin on for user, or changes what they gave it. A plugin turned on for the first time needs
-// the warning acknowledged.
+// the warning acknowledged. Any change ends the user's session, so the plugin starts again from what they gave now.
 func (m *Manager) SetAccount(ctx context.Context, user, id string, c AccountChange) error {
 	p, err := m.accountPlugin(id)
 	if err != nil {
@@ -178,15 +181,17 @@ func (m *Manager) SetAccount(ctx context.Context, user, id string, c AccountChan
 		return err
 	}
 	m.links.set(id, user, true)
+	m.forgetAccount(id, user)
 	return nil
 }
 
-// RemoveAccount turns a plugin off for user: their settings and secrets are deleted.
+// RemoveAccount turns a plugin off for user: their settings and secrets are deleted and their session ends.
 func (m *Manager) RemoveAccount(ctx context.Context, user, id string) error {
 	if err := m.st.dropAccount(ctx, user, id); err != nil {
 		return err
 	}
 	m.links.set(id, user, false)
+	m.forgetAccount(id, user)
 	return nil
 }
 

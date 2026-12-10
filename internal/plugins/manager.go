@@ -32,21 +32,22 @@ type Options struct {
 
 // Manager owns every installed plugin: it loads them, routes requests to them and applies admin changes.
 type Manager struct {
-	rt    *Runtime
-	st    *store
-	cat   *catalog
-	media *signer
-	vault *vault
-	links *links
-	log   *slog.Logger
-	admin sync.Mutex
-	on    atomic.Bool
-	mu    sync.RWMutex
-	byID  map[string]*Plugin
-	bySvc map[int]*Plugin
-	fails map[string]string
-	icons map[int]string
-	ready chan struct{}
+	rt       *Runtime
+	st       *store
+	cat      *catalog
+	media    *signer
+	vault    *vault
+	links    *links
+	sessions *sessionTable
+	log      *slog.Logger
+	admin    sync.Mutex
+	on       atomic.Bool
+	mu       sync.RWMutex
+	byID     map[string]*Plugin
+	bySvc    map[int]*Plugin
+	fails    map[string]string
+	icons    map[int]string
+	ready    chan struct{}
 }
 
 var errUnapproved = errors.New("the approved network policy does not cover this plugin")
@@ -56,9 +57,11 @@ func NewManager(db *pgxpool.Pool, kv KV, log *slog.Logger, o Options) *Manager {
 	if o.CacheDir != "" {
 		compileDir = o.CacheDir + "/compiled"
 	}
-	return &Manager{rt: NewRuntime(o.Limits, kv, log, o.Proxy, compileDir), st: &store{db: db}, cat: newCatalog(),
-		media: &signer{key: o.MediaKey}, vault: newVault(o.SecretKey, o.AccountKey), links: &links{}, log: log, byID: map[string]*Plugin{},
-		bySvc: map[int]*Plugin{}, fails: map[string]string{}, ready: make(chan struct{})}
+	m := &Manager{rt: NewRuntime(o.Limits, kv, log, o.Proxy, compileDir), st: &store{db: db}, cat: newCatalog(),
+		media: &signer{key: o.MediaKey}, vault: newVault(o.SecretKey, o.AccountKey), links: &links{},
+		log: log, byID: map[string]*Plugin{}, bySvc: map[int]*Plugin{}, fails: map[string]string{}, ready: make(chan struct{})}
+	m.sessions = &sessionTable{by: map[sessKey]*session{}, m: m}
+	return m
 }
 
 // Start loads the installed plugins in the background when plugins are on: a plugin that fails is marked failed and
@@ -123,6 +126,7 @@ func (m *Manager) register(serviceID int, mod *module) {
 	if p := m.byID[mod.ref.ID]; p != nil {
 		old := p.swap(mod)
 		go old.retire()
+		go m.endPlugin(mod.ref.ID)
 		return
 	}
 	p := newPlugin(serviceID, mod, m.rt.env.kv, m.log)
@@ -142,11 +146,13 @@ func (m *Manager) unregister(id string) {
 	if p != nil {
 		go p.module().retire()
 	}
+	m.endPlugin(id)
 }
 
 func (m *Manager) quarantine(p *Plugin) {
 	ref := p.Ref()
 	m.log.Error("plugin_quarantined", "plugin", ref.ID, "version", ref.Version)
+	m.endPlugin(ref.ID)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	m.st.setState(ctx, ref.ID, true, true, "quarantined after repeated failures")

@@ -14,22 +14,13 @@ const (
 	redacted        = "[secret]"
 )
 
-// accountCall is what the host knows of a call made for one user: whose it is, and the secrets that must stay out
-// of the logs, the cache and the errors.
+// accountCall is what the host knows of a call made for one user: whose it is, the session that holds their
+// sockets and timers, and the secrets that must stay out of the logs, the cache and the errors.
 type accountCall struct {
 	plugin  string
 	user    string
+	sess    *session
 	secrets []string
-}
-
-func newAccountCall(plugin, user string, acct AccountRef) *accountCall {
-	a := &accountCall{plugin: plugin, user: user}
-	for _, v := range acct.Secrets {
-		if v != "" {
-			a.secrets = append(a.secrets, v)
-		}
-	}
-	return a
 }
 
 func (a *accountCall) mentions(s string) bool {
@@ -50,14 +41,19 @@ func (a *accountCall) redact(s string) string {
 
 // runFor calls fn for one user, behind the same breaker as every other call. The plugin only learns the opaque
 // account id; failures are recorded under that id with the user's secrets taken out.
-func (p *Plugin) runFor(ctx context.Context, fn, user string, acct AccountRef, in any) (json.RawMessage, *Error) {
+func (p *Plugin) runFor(ctx context.Context, fn string, a *accountCall, acct AccountRef, in any) (json.RawMessage, *Error) {
 	m := p.module()
 	now := time.Now()
 	if !p.breaker.allow(now) {
 		state, _ := p.breaker.snapshot(now)
 		return nil, pluginErr(m.ref, fn, CodeDisabled, "breaker "+state)
 	}
-	st := &callState{m: m, account: newAccountCall(m.ref.ID, user, acct)}
+	for _, v := range acct.Secrets {
+		if v != "" {
+			a.secrets = append(a.secrets, v)
+		}
+	}
+	st := &callState{m: m, account: a}
 	var out json.RawMessage
 	err := m.callWith(ctx, fn, in, &out, st)
 	if err != nil {
