@@ -39,6 +39,7 @@ type Manager struct {
 	vault    *vault
 	links    *links
 	sessions *sessionTable
+	playing  *playing
 	log      *slog.Logger
 	admin    sync.Mutex
 	on       atomic.Bool
@@ -58,7 +59,7 @@ func NewManager(db *pgxpool.Pool, kv KV, log *slog.Logger, o Options) *Manager {
 		compileDir = o.CacheDir + "/compiled"
 	}
 	m := &Manager{rt: NewRuntime(o.Limits, kv, log, o.Proxy, compileDir), st: &store{db: db}, cat: newCatalog(),
-		media: &signer{key: o.MediaKey}, vault: newVault(o.SecretKey, o.AccountKey), links: &links{},
+		media: &signer{key: o.MediaKey}, vault: newVault(o.SecretKey, o.AccountKey), links: &links{}, playing: &playing{},
 		log: log, byID: map[string]*Plugin{}, bySvc: map[int]*Plugin{}, fails: map[string]string{}, ready: make(chan struct{})}
 	m.sessions = &sessionTable{by: map[sessKey]*session{}, m: m}
 	return m
@@ -67,6 +68,7 @@ func NewManager(db *pgxpool.Pool, kv KV, log *slog.Logger, o Options) *Manager {
 // Start loads the installed plugins in the background when plugins are on: a plugin that fails is marked failed and
 // never holds the server back.
 func (m *Manager) Start(ctx context.Context, official, community string) {
+	go m.sweep(nil)
 	go func() {
 		defer close(m.ready)
 		m.admin.Lock()

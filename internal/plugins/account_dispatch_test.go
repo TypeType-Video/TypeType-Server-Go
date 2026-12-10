@@ -1,0 +1,137 @@
+package plugins
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"typetype.dev/server/internal/db"
+)
+
+// accountManager runs against the test database (TEST_DATABASE_URL) with the account fixture in service, as if the
+// admin had installed it and approved what it receives.
+func accountManager(t *testing.T) (*Manager, *MemoryKV) {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.Open(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	kv := &MemoryKV{}
+	m := NewManager(pool, kv, quiet, Options{CacheDir: filepath.Join(fixtureDir, "manager"), SecretKey: testSecretKey, AccountKey: []byte("ids")})
+	pool.Exec(ctx, "DELETE FROM plugin_accounts WHERE plugin_id = 'dev.typetype.account'")
+	mod, err := m.rt.Load(ctx, accountFixture(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.on.Store(true)
+	m.register(FirstServiceID+900, mod)
+	t.Cleanup(func() { m.unregister(mod.ref.ID) })
+	return m, kv
+}
+
+func lastEvent(kv *MemoryKV, want string) string {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		v, _, _ := kv.Get(context.Background(), "plugin:dev.typetype.account:last")
+		if v == want || time.Now().After(deadline) {
+			return v
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestPlaybackReachesOnlyUsersWhoTurnedThePluginOn(t *testing.T) {
+	m, kv := accountManager(t)
+	ctx := context.Background()
+	m.Playback("user-off", PlaybackEvent{State: StatePlaying, Title: "record"})
+	time.Sleep(200 * time.Millisecond)
+	if v := lastEvent(kv, ""); v != "" {
+		t.Fatalf("a user who never turned the plugin on reached it: %q", v)
+	}
+	if err := m.SetAccount(ctx, "user-on", "dev.typetype.account", AccountChange{Settings: map[string]any{"name": "me"}}); err != ErrNeedsWarning {
+		t.Fatalf("turning a plugin on without the warning: %v", err)
+	}
+	token := witness
+	change := AccountChange{Acknowledged: true, Settings: map[string]any{"name": "me"}, Secrets: map[string]*string{"token": &token}}
+	if err := m.SetAccount(ctx, "user-on", "dev.typetype.account", change); err != nil {
+		t.Fatal(err)
+	}
+	m.Playback("user-on", PlaybackEvent{State: StatePlaying, Title: "record"})
+	seen := lastEventWhenSet(kv)
+	parts := strings.Split(seen, "|")
+	if len(parts) != 3 || parts[0] != StatePlaying || parts[2] != "me" || parts[1] == "" || strings.Contains(parts[1], "user-on") {
+		t.Fatalf("event as the plugin saw it: %q", seen)
+	}
+	if err := m.RemoveAccount(ctx, "user-on", "dev.typetype.account"); err != nil {
+		t.Fatal(err)
+	}
+	kv.Set(ctx, "plugin:dev.typetype.account:last", "", 0)
+	m.Playback("user-on", PlaybackEvent{State: StatePaused, Title: "record"})
+	time.Sleep(200 * time.Millisecond)
+	if v := lastEvent(kv, ""); v != "" {
+		t.Fatalf("a user who turned the plugin off still reached it: %q", v)
+	}
+	var sealed string
+	err := m.st.db.QueryRow(ctx, "SELECT count(*)::text FROM plugin_accounts WHERE user_id = 'user-on'").Scan(&sealed)
+	if err != nil || sealed != "0" {
+		t.Fatalf("turning off must delete the row: %v %s", err, sealed)
+	}
+}
+
+func lastEventWhenSet(kv *MemoryKV) string {
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		v, _, _ := kv.Get(context.Background(), "plugin:dev.typetype.account:last")
+		if v != "" || time.Now().After(deadline) {
+			return v
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestSecretsAreSealedInTheDatabase(t *testing.T) {
+	m, _ := accountManager(t)
+	ctx := context.Background()
+	token := witness
+	change := AccountChange{Acknowledged: true, Secrets: map[string]*string{"token": &token}}
+	if err := m.SetAccount(ctx, "user-sealed", "dev.typetype.account", change); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.RemoveAccount(ctx, "user-sealed", "dev.typetype.account") })
+	var row string
+	m.st.db.QueryRow(ctx, "SELECT settings::text || secrets FROM plugin_accounts WHERE user_id = 'user-sealed'").Scan(&row)
+	if row == "" || strings.Contains(row, witness) {
+		t.Fatalf("stored row: %q", row)
+	}
+	list, err := m.Accounts(ctx, "user-sealed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 0 {
+		t.Fatalf("a plugin with no installed record is not listed: %+v", list)
+	}
+}
+
+func TestStaleUsersGetStopped(t *testing.T) {
+	p := &playing{}
+	now := time.Now()
+	p.seen("a", StatePlaying, now.Add(-3*time.Minute))
+	p.seen("b", StatePlaying, now)
+	p.seen("c", StatePlaying, now.Add(-3*time.Minute))
+	p.seen("c", StateStopped, now)
+	if got := p.stale(now); len(got) != 1 || got[0] != "a" {
+		t.Fatalf("stale: %v", got)
+	}
+	if got := p.stale(now); len(got) != 0 {
+		t.Fatalf("a user is stopped once: %v", got)
+	}
+}

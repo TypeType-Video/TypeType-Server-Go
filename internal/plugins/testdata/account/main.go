@@ -73,6 +73,8 @@ func playback() int32 {
 		panic("token " + secret)
 	case "echo":
 		return ok(map[string]any{"account": req.Account, "state": req.Event.State})
+	case "record", "":
+		host(ttKVSet, map[string]any{"key": "last", "value": req.Event.State + "|" + req.Account.ID + "|" + req.Account.Settings["name"]})
 	}
 	return ok(map[string]any{})
 }
