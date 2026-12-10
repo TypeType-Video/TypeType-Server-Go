@@ -67,13 +67,16 @@ TypeTypeBackupItem:
     searchHistory: { type: array, nullable: true, items: { type: object, additionalProperties: true } }
     savedPlaylists: { type: array, nullable: true, items: { type: object, additionalProperties: true } }
     settings:
+      type: object
       allOf:
         - { $ref: ./access-control.yaml#/SettingsItem }
       nullable: true
     recommender:
+      type: object
       nullable: true
       allOf: [{ $ref: ./recommender.yaml#/RecommenderBackup }]
     contentFilters:
+      type: object
       allOf:
         - { $ref: '#/TypeTypeContentFiltersBackup' }
       nullable: true

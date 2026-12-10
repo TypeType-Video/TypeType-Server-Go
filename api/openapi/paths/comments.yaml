@@ -1,5 +1,6 @@
 Comments:
   get:
+    security: []
     tags: [extraction]
     summary: Get comments for a stream
     parameters:
@@ -30,6 +31,7 @@ Comments:
         $ref: ../components/common.yaml#/UpstreamTimeoutError
 Replies:
   get:
+    security: []
     tags: [extraction]
     summary: Get replies for a comment thread
     parameters:
@@ -60,6 +62,7 @@ Replies:
         $ref: ../components/common.yaml#/UpstreamTimeoutError
 Voice:
   get:
+    security: []
     tags: [extraction]
     summary: Get the audio of a YouTube comment voice reply
     description: Returns the whole voice reply as an MP4 AAC file. Only audio-only media up to two minutes are served.
