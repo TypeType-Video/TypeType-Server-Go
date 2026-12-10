@@ -63,6 +63,9 @@ func (s *Server) services(w http.ResponseWriter, r *http.Request) {
 	out := append([]serviceInfo{}, builtinServices...)
 	for _, p := range s.plugins.Active() {
 		m, st := p.Manifest(), p.Status()
+		if !m.IsService() {
+			continue
+		}
 		out = append(out, serviceInfo{ID: p.ServiceID, Name: m.Name, Kind: "plugin", PluginID: m.ID, Version: m.Version,
 			Capabilities: m.Capabilities, URLHosts: p.Policy().URLs, Icon: plugins.IconPath(p.ServiceID, s.plugins.IconVersion(p.ServiceID)),
 			Available: st.Breaker == plugins.CircuitClosed || st.Breaker == plugins.CircuitHalfOpen})
