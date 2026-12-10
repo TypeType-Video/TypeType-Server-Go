@@ -92,6 +92,7 @@ func Reference(w io.Writer) {
 		{"Store writes", fmt.Sprintf("%d per minute", kvWritesPerMin)},
 		{"Hosts per network list", fmt.Sprint(maxHosts)},
 		{"Settings", fmt.Sprint(maxSettings)},
+		{"Account fields", fmt.Sprint(maxAccountFields)},
 		{"Manifest tests", fmt.Sprint(maxTests)},
 		{"Sockets per user", fmt.Sprint(maxSocketsPerUser)},
 		{"Sockets per plugin", fmt.Sprint(maxSocketsPerPlugin)},
