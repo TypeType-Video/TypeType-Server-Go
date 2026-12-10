@@ -22,6 +22,9 @@ const (
 	twitchLiveType      = "twitch_live_started"
 	twitchLiveKeep      = 7 * 24 * time.Hour
 	twitchLiveListLimit = 50
+	// Twitch can report a stream in its first seconds before its title is set; waiting one more poll keeps the
+	// notice and its push from going out blank.
+	twitchLiveTitleWait = 5 * time.Minute
 )
 
 type twitchLiveStream struct {
@@ -115,6 +118,9 @@ VALUES ($1, TRUE, $2, $2) ON CONFLICT (user_id) DO NOTHING`, user, now); err != 
 	for _, st := range page.Items {
 		started := st.StartedAt.UnixMilli()
 		if st.ID == "" || st.User.Login == "" || started <= since || slices.Contains(muted, strings.ToLower(st.User.Login)) {
+			continue
+		}
+		if st.Title == "" && time.Since(st.StartedAt) < twitchLiveTitleWait {
 			continue
 		}
 		category := ""
