@@ -49,6 +49,7 @@ type Manager struct {
 	fails    map[string]string
 	icons    map[int]string
 	ready    chan struct{}
+	trace    func(fn string, took time.Duration, err *Error)
 }
 
 var errUnapproved = errors.New("the approved network policy does not cover this plugin")

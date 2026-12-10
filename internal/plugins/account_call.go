@@ -59,7 +59,11 @@ func (p *Plugin) runFor(ctx context.Context, fn string, a *accountCall, acct Acc
 	if err != nil {
 		err.Detail = st.account.redact(err.Detail)
 	}
-	p.record(ctx, m, fn, acct.ID, time.Since(now), err)
+	took := time.Since(now)
+	p.record(ctx, m, fn, acct.ID, took, err)
+	if a.sess != nil && a.sess.m.trace != nil {
+		a.sess.m.trace(fn, took, err)
+	}
 	return out, err
 }
 
