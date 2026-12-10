@@ -721,3 +721,13 @@ CREATE TABLE IF NOT EXISTS plugin_system (
     changed_at BIGINT NOT NULL
 );
 ALTER TABLE plugins ADD COLUMN IF NOT EXISTS icon BYTEA NULL;
+CREATE TABLE IF NOT EXISTS plugin_accounts (
+    user_id TEXT NOT NULL,
+    plugin_id TEXT NOT NULL,
+    settings JSONB NOT NULL DEFAULT '{}',
+    secrets TEXT NOT NULL DEFAULT '',
+    enabled_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    CONSTRAINT pk_plugin_accounts PRIMARY KEY (user_id, plugin_id)
+);
+CREATE INDEX IF NOT EXISTS plugin_accounts_plugin_id ON plugin_accounts (plugin_id);

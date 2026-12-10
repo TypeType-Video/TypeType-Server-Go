@@ -22,7 +22,8 @@ var userTables = []string{"history", "favorites", "progress", "watch_later", "su
 	"youtube_takeout_import_jobs", "youtube_takeout_playlist_keys", "recommendation_events", "recommendation_feed_history",
 	"recommendation_feedback", "recommendation_onboarding_preferences", "recommendation_onboarding_state", "recommender_user_settings",
 	"focus_settings", "recommender_feedback", "rss_user_policies", "twitch_live_notifications",
-	"twitch_live_notification_settings", "twitch_live_channel_preferences", "presence_keys", "bilibili_sessions"}
+	"twitch_live_notification_settings", "twitch_live_channel_preferences", "presence_keys", "bilibili_sessions",
+	"plugin_accounts"}
 
 // purgeUser deletes the user row and every row keyed by its id. Rows that hang off another key go first.
 func purgeUser(ctx context.Context, tx pgx.Tx, id string) error {
