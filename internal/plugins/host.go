@@ -62,7 +62,7 @@ func hostFunctions() []extism.HostFunction {
 			if s.fetches.Add(1) > maxFetchesPerCall {
 				return failed("too_many_requests", "more than 24 requests in one call")
 			}
-			return s.m.env.fetch.do(ctx, s.m.policy, req)
+			return s.m.env.fetch.send(ctx, s.m.policy, req, s.account != nil)
 		}),
 		jsonHost("tt_http_fetch_all", func(ctx context.Context, s *callState, in []byte) any {
 			var reqs []FetchRequest
@@ -75,7 +75,7 @@ func hostFunctions() []extism.HostFunction {
 			out := make([]FetchResponse, len(reqs))
 			var wg sync.WaitGroup
 			for i, req := range reqs {
-				wg.Go(func() { out[i] = s.m.env.fetch.do(ctx, s.m.policy, req) })
+				wg.Go(func() { out[i] = s.m.env.fetch.send(ctx, s.m.policy, req, s.account != nil) })
 			}
 			wg.Wait()
 			return out
