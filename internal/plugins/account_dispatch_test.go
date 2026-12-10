@@ -149,7 +149,7 @@ func TestTimersCallThePluginBackForTheUser(t *testing.T) {
 	}
 	p := m.ByID("dev.typetype.account")
 	out, err := p.runFor(ctx, FnPlayback, &accountCall{plugin: "dev.typetype.account", user: "x"}, AccountRef{}, PlaybackRequest{Event: PlaybackEvent{Title: "timer"}})
-	if err != nil || !strings.Contains(string(out), "not_for_account") {
+	if err != nil || !strings.Contains(string(out), "no_session") {
 		t.Fatalf("a timer outside a session must be refused: %s %v", out, err)
 	}
 }

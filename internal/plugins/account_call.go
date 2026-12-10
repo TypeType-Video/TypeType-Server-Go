@@ -62,3 +62,14 @@ func (p *Plugin) runFor(ctx context.Context, fn string, a *accountCall, acct Acc
 	p.record(ctx, m, fn, acct.ID, time.Since(now), err)
 	return out, err
 }
+
+// PlaybackOnce sends one playback event for a test account, outside any session: sockets and timers are refused.
+// The result comes back with the account's secrets taken out, as the server would record it.
+func (p *Plugin) PlaybackOnce(ctx context.Context, acct AccountRef, ev PlaybackEvent) (json.RawMessage, *Error) {
+	if !p.Manifest().ForAccounts() {
+		return nil, pluginErr(p.Ref(), FnPlayback, CodeUnsupported, "the plugin does not receive playback")
+	}
+	a := &accountCall{plugin: p.Ref().ID, user: "test"}
+	out, err := p.runFor(ctx, FnPlayback, a, acct, PlaybackRequest{Account: acct, Event: ev})
+	return json.RawMessage(a.redact(string(out))), err
+}

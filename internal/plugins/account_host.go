@@ -22,8 +22,11 @@ func refused(code, detail string) HostResult {
 // accountHost wraps a host function that only works while the plugin runs for a user.
 func accountHost[T any](name string, fn func(ctx context.Context, s *callState, sess *session, req T) HostResult) func(context.Context, *callState, []byte) any {
 	return func(ctx context.Context, s *callState, in []byte) any {
-		if s.account == nil || s.account.sess == nil {
+		if s.account == nil {
 			return refused("not_for_account", name+" only works while the plugin runs for a user")
+		}
+		if s.account.sess == nil {
+			return refused("no_session", name+" needs the session a server keeps for each user")
 		}
 		var req T
 		if json.Unmarshal(in, &req) != nil {
