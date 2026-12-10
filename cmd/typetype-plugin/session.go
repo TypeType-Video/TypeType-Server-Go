@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -43,7 +44,7 @@ func session(ctx context.Context, wasm []byte, settings map[string]any, acct plu
 			fmt.Fprintf(stdout, "%s ok in %s\n", fn, took.Round(time.Millisecond))
 		}
 	}
-	sb, err := plugins.NewSandbox(ctx, wasm, settings, acct, gateways, log, trace)
+	sb, err := plugins.NewSandbox(ctx, wasm, settings, acct, gateways, os.Getenv("TYPETYPE_PLUGIN_CACHE"), log, trace)
 	if err != nil {
 		return err
 	}

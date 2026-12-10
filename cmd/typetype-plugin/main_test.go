@@ -15,6 +15,18 @@ import (
 	"github.com/coder/websocket"
 )
 
+// TestMain keeps compiled modules between the tool runs of these tests: each compile takes seconds under -race.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "typetype-plugin-cache")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("TYPETYPE_PLUGIN_CACHE", dir)
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
 func buildFixture(t *testing.T) string {
 	return buildPlugin(t, "fixture")
 }

@@ -24,8 +24,8 @@ type Sandbox struct {
 // NewSandbox loads wasm with the settings an admin would set and opens a session for acct. trace hears every call
 // the session makes, with secrets already taken out of the errors.
 func NewSandbox(ctx context.Context, wasm []byte, settings map[string]any, acct AccountRef, gateways map[string]string,
-	log *slog.Logger, trace func(fn string, took time.Duration, err *Error)) (*Sandbox, error) {
-	m := NewManager(nil, &MemoryKV{}, log, Options{})
+	cacheDir string, log *slog.Logger, trace func(fn string, took time.Duration, err *Error)) (*Sandbox, error) {
+	m := NewManager(nil, &MemoryKV{}, log, Options{CacheDir: cacheDir})
 	m.on.Store(true)
 	m.trace = trace
 	if len(gateways) > 0 {

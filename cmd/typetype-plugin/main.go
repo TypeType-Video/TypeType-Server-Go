@@ -28,6 +28,8 @@ const usage = `usage:
   typetype-plugin run [flags] plugin.wasm playback <playing|paused|stopped> [video url] [title]
   typetype-plugin session [flags] plugin.wasm <playing|paused|stopped> [video url] [title]
 
+TYPETYPE_PLUGIN_CACHE names a directory that keeps compiled modules between runs.
+
 flags:
 `
 
@@ -84,7 +86,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		}
 		return session(ctx, wasm, settings, acct, *gateway, *wait, rest[1:], log, stdout)
 	}
-	rt := plugins.NewRuntime(plugins.Limits{}, &plugins.MemoryKV{}, log, "", "")
+	rt := plugins.NewRuntime(plugins.Limits{}, &plugins.MemoryKV{}, log, "", os.Getenv("TYPETYPE_PLUGIN_CACHE"))
 	started := time.Now()
 	p, err := plugins.Open(ctx, rt, wasm, settings)
 	if err != nil {
