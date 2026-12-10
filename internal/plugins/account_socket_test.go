@@ -85,14 +85,14 @@ func TestSocketsReachOnlyApprovedHostsAndCloseWithTheUser(t *testing.T) {
 	if err := m.SetAccount(ctx, "user-sock", "dev.typetype.account", AccountChange{Acknowledged: true, Secrets: map[string]*string{"token": &token}}); err != nil {
 		t.Fatal(err)
 	}
-	m.Playback("user-sock", PlaybackEvent{State: StatePlaying, Title: "socket"})
+	m.Playback("user-sock", PlaybackEvent{State: StatePlaying, VideoURL: "v1", Title: "socket"})
 	if v := waitKV(kv, "last", "socket|ready"); v != "socket|ready" {
 		t.Fatalf("the plugin never got ready: %q (open %q)", v, waitKV(kv, "open", "open|ok"))
 	}
 	if h, id := <-g.header, <-g.identify; h != witness || id != "identify:"+witness {
 		t.Fatalf("the approved host should get what the plugin sends: %q %q", h, id)
 	}
-	m.Playback("user-sock", PlaybackEvent{State: StatePlaying, Title: "socket-evil"})
+	m.Playback("user-sock", PlaybackEvent{State: StatePlaying, VideoURL: "v2", Title: "socket-evil"})
 	if v := waitKV(kv, "open", "open|forbidden_host"); v != "open|forbidden_host" {
 		t.Fatalf("a host outside network.sockets: %q", v)
 	}

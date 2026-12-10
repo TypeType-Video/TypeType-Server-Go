@@ -7,35 +7,66 @@ import (
 
 const (
 	// stopAfter matches the presence TTL: an app that stopped reporting for that long is no longer playing.
-	stopAfter  = 2 * time.Minute
-	sweepEvery = 30 * time.Second
+	stopAfter   = 2 * time.Minute
+	sweepEvery  = 30 * time.Second
+	resendEvery = time.Minute
+	seekJump    = 10 * time.Second
 )
 
-// playing remembers when each user last reported playback, so a user whose app vanished gets a stopped event.
-type playing struct {
-	mu   sync.Mutex
-	last map[string]time.Time
+type lastPlay struct {
+	ev   PlaybackEvent
+	seen time.Time
+	sent time.Time
 }
 
-func (p *playing) seen(user string, state string, now time.Time) {
+// playing remembers each user's last report: a user whose app vanished gets a stopped event, and progress reports
+// that only say the video moved on as expected never reach the plugins.
+type playing struct {
+	mu   sync.Mutex
+	last map[string]lastPlay
+}
+
+// note records a report and says whether plugins should hear of it: a new state or video, a seek, or a reminder
+// every minute.
+func (p *playing) note(user string, ev PlaybackEvent, now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.last == nil {
-		p.last = map[string]time.Time{}
+		p.last = map[string]lastPlay{}
 	}
-	if state == StateStopped {
+	prev, ok := p.last[user]
+	if ev.State == StateStopped {
 		delete(p.last, user)
-		return
+		return true
 	}
-	p.last[user] = now
+	send := !ok || prev.ev.State != ev.State || prev.ev.VideoURL != ev.VideoURL || now.Sub(prev.sent) >= resendEvery ||
+		jumped(prev, ev, now)
+	next := lastPlay{ev: ev, seen: now, sent: prev.sent}
+	if send {
+		next.sent = now
+	}
+	p.last[user] = next
+	return send
+}
+
+func jumped(prev lastPlay, ev PlaybackEvent, now time.Time) bool {
+	expected := prev.ev.PositionMs
+	if prev.ev.State == StatePlaying {
+		speed := prev.ev.Speed
+		if speed <= 0 {
+			speed = 1
+		}
+		expected += int64(float64(now.Sub(prev.seen).Milliseconds()) * speed)
+	}
+	return max(ev.PositionMs-expected, expected-ev.PositionMs) > seekJump.Milliseconds()
 }
 
 func (p *playing) stale(now time.Time) []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var out []string
-	for u, at := range p.last {
-		if now.Sub(at) > stopAfter {
+	for u, last := range p.last {
+		if now.Sub(last.seen) > stopAfter {
 			out = append(out, u)
 			delete(p.last, u)
 		}
@@ -61,7 +92,9 @@ func (m *Manager) Playback(user string, ev PlaybackEvent) {
 	if ev.At == 0 {
 		ev.At = now.UnixMilli()
 	}
-	m.playing.seen(user, ev.State, now)
+	if !m.playing.note(user, ev, now) {
+		return
+	}
 	for _, p := range m.Active() {
 		id := p.Manifest().ID
 		if p.Manifest().ForAccounts() && p.Policy().Playback && m.links.has(id, user) {

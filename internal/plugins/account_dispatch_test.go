@@ -124,10 +124,10 @@ func TestSecretsAreSealedInTheDatabase(t *testing.T) {
 func TestStaleUsersGetStopped(t *testing.T) {
 	p := &playing{}
 	now := time.Now()
-	p.seen("a", StatePlaying, now.Add(-3*time.Minute))
-	p.seen("b", StatePlaying, now)
-	p.seen("c", StatePlaying, now.Add(-3*time.Minute))
-	p.seen("c", StateStopped, now)
+	p.note("a", PlaybackEvent{State: StatePlaying}, now.Add(-3*time.Minute))
+	p.note("b", PlaybackEvent{State: StatePlaying}, now)
+	p.note("c", PlaybackEvent{State: StatePlaying}, now.Add(-3*time.Minute))
+	p.note("c", PlaybackEvent{State: StateStopped}, now)
 	if got := p.stale(now); len(got) != 1 || got[0] != "a" {
 		t.Fatalf("stale: %v", got)
 	}
@@ -151,5 +151,30 @@ func TestTimersCallThePluginBackForTheUser(t *testing.T) {
 	out, err := p.runFor(ctx, FnPlayback, &accountCall{plugin: "dev.typetype.account", user: "x"}, AccountRef{}, PlaybackRequest{Event: PlaybackEvent{Title: "timer"}})
 	if err != nil || !strings.Contains(string(out), "not_for_account") {
 		t.Fatalf("a timer outside a session must be refused: %s %v", out, err)
+	}
+}
+
+func TestOnlyChangesReachThePlugins(t *testing.T) {
+	p := &playing{}
+	at := time.Now()
+	ev := PlaybackEvent{State: StatePlaying, VideoURL: "v1", PositionMs: 0}
+	steps := []struct {
+		after time.Duration
+		ev    PlaybackEvent
+		send  bool
+	}{
+		{0, ev, true},
+		{15 * time.Second, PlaybackEvent{State: StatePlaying, VideoURL: "v1", PositionMs: 15_000}, false},
+		{30 * time.Second, PlaybackEvent{State: StatePlaying, VideoURL: "v1", PositionMs: 90_000}, true},
+		{35 * time.Second, PlaybackEvent{State: StatePaused, VideoURL: "v1", PositionMs: 95_000}, true},
+		{50 * time.Second, PlaybackEvent{State: StatePaused, VideoURL: "v1", PositionMs: 95_000}, false},
+		{55 * time.Second, PlaybackEvent{State: StatePaused, VideoURL: "v2", PositionMs: 0}, true},
+		{2 * time.Minute, PlaybackEvent{State: StatePaused, VideoURL: "v2", PositionMs: 0}, true},
+		{2*time.Minute + time.Second, PlaybackEvent{State: StateStopped}, true},
+	}
+	for i, s := range steps {
+		if got := p.note("u", s.ev, at.Add(s.after)); got != s.send {
+			t.Fatalf("step %d: send %v, want %v", i, got, s.send)
+		}
 	}
 }
