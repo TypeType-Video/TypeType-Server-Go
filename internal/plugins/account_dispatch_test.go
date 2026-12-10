@@ -187,7 +187,7 @@ func TestDroppedSocketsWaitLongerBeforeReopening(t *testing.T) {
 		r.backoff(now, now.UnixMilli())
 		waits = append(waits, r.retryAt.Sub(now))
 	}
-	want := []time.Duration{2, 4, 8, 16, 32, 64, 128, 256, 300, 300}
+	want := []time.Duration{1, 2, 4, 8, 16, 32, 64, 128, 256, 300}
 	for i, w := range want {
 		if waits[i] != w*time.Second {
 			t.Fatalf("drop %d waits %s, want %s", i+1, waits[i], w*time.Second)

@@ -253,9 +253,9 @@ func (r *resources) backoff(now time.Time, opened int64) {
 	if opened != 0 && now.Sub(time.UnixMilli(opened)) >= stableSocket {
 		r.failures = 0
 	} else {
-		r.failures = min(r.failures+1, 9)
+		r.failures = min(r.failures+1, 10)
 	}
-	r.retryAt = now.Add(min(reopenBase<<r.failures, reopenMax))
+	r.retryAt = now.Add(min(reopenBase<<max(r.failures-1, 0), reopenMax))
 }
 
 func (r *resources) init() {
