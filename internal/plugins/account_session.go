@@ -240,9 +240,22 @@ func (t *sessionTable) count(plugin string) int {
 
 // resources are the sockets and timers a plugin keeps for one user. They all go with the session.
 type resources struct {
-	mu      sync.Mutex
-	timers  map[string]*time.Timer
-	sockets map[string]*socket
+	mu       sync.Mutex
+	timers   map[string]*time.Timer
+	sockets  map[string]*socket
+	failures int
+	retryAt  time.Time
+}
+
+// backoff spaces the next open after the far end dropped a socket: the wait doubles while sockets keep dropping
+// within a minute, up to 5 minutes, so a plugin that reopens at once cannot hammer a host. Called with mu held.
+func (r *resources) backoff(now time.Time, opened int64) {
+	if opened != 0 && now.Sub(time.UnixMilli(opened)) >= stableSocket {
+		r.failures = 0
+	} else {
+		r.failures = min(r.failures+1, 9)
+	}
+	r.retryAt = now.Add(min(reopenBase<<r.failures, reopenMax))
 }
 
 func (r *resources) init() {

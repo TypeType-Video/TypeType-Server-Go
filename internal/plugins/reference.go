@@ -99,6 +99,7 @@ func Reference(w io.Writer) {
 		{"Socket message sent", fmt.Sprintf("%d KiB", maxSendFrame>>10)},
 		{"Socket message delivered", fmt.Sprintf("%d KiB, larger ones arrive as tooLarge", maxSocketFrame>>10)},
 		{"Socket messages", fmt.Sprintf("%d received and %d sent per minute", framesPerMinute, sendsPerMinute)},
+		{"Socket reopen", fmt.Sprintf("%s after the far end drops one, doubling up to %d min while they keep dropping", refDuration(reopenBase), reopenMax/time.Minute)},
 		{"Timers per user", fmt.Sprint(maxTimers)},
 		{"Timer delay", fmt.Sprintf("%s to %d min", refDuration(minTimerDelay), maxTimerDelay/time.Minute)},
 		{"Playback reminder", fmt.Sprintf("every %d min while nothing changes", resendEvery/time.Minute)},

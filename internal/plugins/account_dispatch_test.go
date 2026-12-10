@@ -178,3 +178,23 @@ func TestOnlyChangesReachThePlugins(t *testing.T) {
 		}
 	}
 }
+
+func TestDroppedSocketsWaitLongerBeforeReopening(t *testing.T) {
+	var r resources
+	now := time.Now()
+	waits := []time.Duration{}
+	for range 10 {
+		r.backoff(now, now.UnixMilli())
+		waits = append(waits, r.retryAt.Sub(now))
+	}
+	want := []time.Duration{2, 4, 8, 16, 32, 64, 128, 256, 300, 300}
+	for i, w := range want {
+		if waits[i] != w*time.Second {
+			t.Fatalf("drop %d waits %s, want %s", i+1, waits[i], w*time.Second)
+		}
+	}
+	r.backoff(now, now.Add(-2*time.Minute).UnixMilli())
+	if r.failures != 0 || r.retryAt.Sub(now) != time.Second {
+		t.Fatalf("a socket that held a minute resets the wait: %d %s", r.failures, r.retryAt.Sub(now))
+	}
+}

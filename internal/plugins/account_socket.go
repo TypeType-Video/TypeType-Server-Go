@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,6 +27,9 @@ const (
 	sendsPerMinute      = 120
 	dialTimeout         = 10 * time.Second
 	writeTimeout        = 5 * time.Second
+	reopenBase          = time.Second
+	reopenMax           = 5 * time.Minute
+	stableSocket        = time.Minute
 )
 
 // dialer opens plugin sockets the way fetcher sends requests: approved hosts and public addresses only.
@@ -57,6 +61,7 @@ type socket struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	conn    atomic.Pointer[websocket.Conn]
+	opened  atomic.Int64
 	closed  atomic.Bool
 	sends   *window
 	frames  *window
@@ -81,6 +86,9 @@ func (s *socket) gone(reason string) {
 	r.mu.Lock()
 	if r.sockets[s.id] == s {
 		delete(r.sockets, s.id)
+	}
+	if !s.closed.Load() {
+		r.backoff(time.Now(), s.opened.Load())
 	}
 	r.mu.Unlock()
 	if s.closed.Load() {
@@ -107,6 +115,7 @@ func (s *socket) run(d *dialer, target string, header http.Header) {
 		return
 	}
 	conn.SetReadLimit(maxReadFrame)
+	s.opened.Store(time.Now().UnixMilli())
 	s.conn.Store(conn)
 	if s.closed.Load() {
 		conn.Close(websocket.StatusNormalClosure, "")
@@ -180,6 +189,8 @@ func openSocket(ctx context.Context, s *callState, sess *session, req SocketOpen
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch {
+	case time.Now().Before(r.retryAt):
+		return refused("too_soon", fmt.Sprintf("open a socket again in %d ms", time.Until(r.retryAt).Milliseconds()))
 	case r.sockets[req.ID] != nil:
 		return refused("already_open", "socket "+req.ID+" is already open")
 	case len(r.sockets) >= maxSocketsPerUser:
