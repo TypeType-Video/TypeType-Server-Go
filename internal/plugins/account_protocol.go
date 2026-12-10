@@ -77,6 +77,11 @@ type SocketSend struct {
 	Text string `json:"text"`
 }
 
+// Handle names one of the user's sockets or timers.
+type Handle struct {
+	ID string `json:"id"`
+}
+
 type TimerSet struct {
 	ID      string `json:"id"`
 	DelayMs int    `json:"delayMs"`

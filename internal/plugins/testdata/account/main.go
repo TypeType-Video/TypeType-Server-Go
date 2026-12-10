@@ -11,6 +11,9 @@ import (
 //go:wasmimport extism:host/user tt_kv_set
 func ttKVSet(uint64) uint64
 
+//go:wasmimport extism:host/user tt_timer_set
+func ttTimerSet(uint64) uint64
+
 func host(fn func(uint64) uint64, v any) []byte {
 	b, _ := json.Marshal(v)
 	mem := pdk.AllocateBytes(b)
@@ -73,9 +76,22 @@ func playback() int32 {
 		panic("token " + secret)
 	case "echo":
 		return ok(map[string]any{"account": req.Account, "state": req.Event.State})
+	case "timer":
+		return ok(json.RawMessage(host(ttTimerSet, map[string]any{"id": "beat", "delayMs": 1000})))
 	case "record", "":
 		host(ttKVSet, map[string]any{"key": "last", "value": req.Event.State + "|" + req.Account.ID + "|" + req.Account.Settings["name"]})
 	}
+	return ok(map[string]any{})
+}
+
+//go:wasmexport timer
+func timer() int32 {
+	var req struct {
+		Account account `json:"account"`
+		Timer   string  `json:"timer"`
+	}
+	pdk.InputJSON(&req)
+	host(ttKVSet, map[string]any{"key": "last", "value": "timer|" + req.Timer + "|" + req.Account.Settings["name"]})
 	return ok(map[string]any{})
 }
 

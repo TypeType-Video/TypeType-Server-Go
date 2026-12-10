@@ -135,3 +135,21 @@ func TestStaleUsersGetStopped(t *testing.T) {
 		t.Fatalf("a user is stopped once: %v", got)
 	}
 }
+
+func TestTimersCallThePluginBackForTheUser(t *testing.T) {
+	m, kv := accountManager(t)
+	ctx := context.Background()
+	if err := m.SetAccount(ctx, "user-timer", "dev.typetype.account", AccountChange{Acknowledged: true, Settings: map[string]any{"name": "tic"}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.RemoveAccount(ctx, "user-timer", "dev.typetype.account") })
+	m.Playback("user-timer", PlaybackEvent{State: StatePlaying, Title: "timer"})
+	if v := lastEvent(kv, "timer|beat|tic"); v != "timer|beat|tic" {
+		t.Fatalf("timer: %q", v)
+	}
+	p := m.ByID("dev.typetype.account")
+	out, err := p.runFor(ctx, FnPlayback, &accountCall{plugin: "dev.typetype.account", user: "x"}, AccountRef{}, PlaybackRequest{Event: PlaybackEvent{Title: "timer"}})
+	if err != nil || !strings.Contains(string(out), "not_for_account") {
+		t.Fatalf("a timer outside a session must be refused: %s %v", out, err)
+	}
+}

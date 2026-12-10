@@ -108,6 +108,9 @@ func hostFunctions() []extism.HostFunction {
 			return s.m.env.kv.Set(ctx, s.m.kvPrefix()+req.Key, req.Value, min(ttl, maxKVTTL)) == nil
 		}),
 	}
+	for name, fn := range accountHostFunctions() {
+		fns = append(fns, jsonHost(name, fn))
+	}
 	for i := range fns {
 		fns[i].SetNamespace(hostNamespace)
 	}
