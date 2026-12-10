@@ -377,6 +377,13 @@ func (s *Server) subscriptionFeed(w http.ResponseWriter, r *http.Request, user s
 		s.fail(w, r, err)
 		return
 	}
+	var hidden map[string]bool
+	if allowed == nil {
+		if hidden, err = s.hiddenFromAll(r, user); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	blocked, err := s.blockedFilter(r, user)
 	if err != nil {
 		s.fail(w, r, err)
@@ -389,6 +396,9 @@ func (s *Server) subscriptionFeed(w http.ResponseWriter, r *http.Request, user s
 			return false
 		}
 		if allowed != nil && !anyIn(snap.sources[feedKey(*v)], allowed, canon) {
+			return false
+		}
+		if len(hidden) > 0 && allIn(snap.sources[feedKey(*v)], hidden, canon) {
 			return false
 		}
 		return !blocked(*v) && (focus == nil || focus.keepsFeedVideo(*v))
@@ -444,6 +454,39 @@ func anyIn(urls []string, allowed map[string]bool, canon map[string]string) bool
 		}
 	}
 	return false
+}
+
+// allIn reports whether every source URL is in the set: a video a hidden channel shares with a shown one stays.
+func allIn(urls []string, set map[string]bool, canon map[string]string) bool {
+	for _, u := range urls {
+		c, ok := canon[u]
+		if !ok {
+			c = db.CanonicalChannelURL(u)
+			canon[u] = c
+		}
+		if !set[c] {
+			return false
+		}
+	}
+	return len(urls) > 0
+}
+
+// hiddenFromAll is the set of channels in a group its owner keeps out of the All feed; they still show in the group.
+func (s *Server) hiddenFromAll(r *http.Request, user string) (map[string]bool, error) {
+	rows, err := s.DB.Query(r.Context(), `SELECT m.channel_url FROM subscription_group_memberships m
+JOIN subscription_groups g ON g.id = m.group_id WHERE m.user_id = $1 AND g.user_id = $1 AND g.hidden_from_all`, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var u string
+		if rows.Scan(&u) == nil {
+			out[db.CanonicalChannelURL(u)] = true
+		}
+	}
+	return out, rows.Err()
 }
 
 // selectionChannels is the set of channels a group (or the ungrouped selection) covers; nil means every channel.

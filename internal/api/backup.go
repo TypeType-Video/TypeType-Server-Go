@@ -71,7 +71,7 @@ func (s *Server) exportBackup(ctx context.Context, user string, cats map[string]
 			}
 		}
 		groups := []map[string]any{}
-		rows, err := s.DB.Query(ctx, `SELECT g.id, g.name, g.created_at, g.updated_at, COALESCE(array_agg(m.channel_url ORDER BY m.added_at)
+		rows, err := s.DB.Query(ctx, `SELECT g.id, g.name, g.hidden_from_all, g.created_at, g.updated_at, COALESCE(array_agg(m.channel_url ORDER BY m.added_at)
 FILTER (WHERE m.channel_url IS NOT NULL), '{}') FROM subscription_groups g LEFT JOIN subscription_group_memberships m ON m.group_id = g.id AND m.user_id = g.user_id
 WHERE g.user_id = $1 GROUP BY g.id ORDER BY g.created_at`, user)
 		if err != nil {
@@ -79,9 +79,10 @@ WHERE g.user_id = $1 GROUP BY g.id ORDER BY g.created_at`, user)
 		}
 		for rows.Next() {
 			var id, name string
+			var hidden bool
 			var created, updated int64
 			var urls []string
-			if rows.Scan(&id, &name, &created, &updated, &urls) != nil {
+			if rows.Scan(&id, &name, &hidden, &created, &updated, &urls) != nil {
 				continue
 			}
 			kept := []string{}
@@ -90,7 +91,7 @@ WHERE g.user_id = $1 GROUP BY g.id ORDER BY g.created_at`, user)
 					kept = append(kept, u)
 				}
 			}
-			groups = append(groups, map[string]any{"name": name, "channelUrls": kept, "createdAt": created, "updatedAt": updated})
+			groups = append(groups, map[string]any{"name": name, "channelUrls": kept, "hiddenFromAll": hidden, "createdAt": created, "updatedAt": updated})
 		}
 		rows.Close()
 		out["subscriptionGroups"] = groups

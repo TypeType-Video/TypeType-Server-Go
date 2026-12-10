@@ -47,8 +47,9 @@ func (s *Server) restoreBackup(ctx context.Context, user string, b *backupFile, 
 			for _, g := range b.SubscriptionGroups {
 				id := auth.UUID()
 				name, _ := g["name"].(string)
-				if _, err := tx.Exec(ctx, `INSERT INTO subscription_groups (id, user_id, name, normalized_name, created_at, updated_at) VALUES ($1, $2, $3, lower($3), $4, $5)`,
-					id, user, name, jsonValue(g["createdAt"]), jsonValue(g["updatedAt"])); err != nil {
+				hidden, _ := g["hiddenFromAll"].(bool)
+				if _, err := tx.Exec(ctx, `INSERT INTO subscription_groups (id, user_id, name, normalized_name, hidden_from_all, created_at, updated_at)
+VALUES ($1, $2, $3, lower($3), $4, $5, $6)`, id, user, name, hidden, jsonValue(g["createdAt"]), jsonValue(g["updatedAt"])); err != nil {
 					return nil, err
 				}
 				chans, _ := g["channelUrls"].([]any)

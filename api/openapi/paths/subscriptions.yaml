@@ -109,9 +109,9 @@ SubscriptionGroup:
       required: true
       content:
         application/json:
-          schema: { $ref: ../components/subscriptions.yaml#/SubscriptionGroupRequest }
+          schema: { $ref: ../components/subscriptions.yaml#/SubscriptionGroupChangeRequest }
     responses:
-      '204': { description: Group renamed. }
+      '204': { description: Group changed. }
       '400': { $ref: ../components/common.yaml#/JsonError }
       '401': { $ref: ../components/common.yaml#/JsonError }
       '404': { $ref: ../components/common.yaml#/JsonError }
