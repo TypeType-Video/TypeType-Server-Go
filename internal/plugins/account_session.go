@@ -150,9 +150,38 @@ func (s *session) account() (AccountRef, bool) {
 // sessionTable holds the running sessions; a session ends when the user changes or removes what they gave the
 // plugin, when the plugin goes, or after a quiet while.
 type sessionTable struct {
-	mu sync.Mutex
-	by map[sessKey]*session
-	m  *Manager
+	mu      sync.Mutex
+	by      map[sessKey]*session
+	m       *Manager
+	sockets map[string]int
+}
+
+// socketOpened counts one more socket for the plugin, if it stays under the server-wide limit.
+func (t *sessionTable) socketOpened(plugin string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.sockets == nil {
+		t.sockets = map[string]int{}
+	}
+	if t.sockets[plugin] >= maxSocketsPerPlugin {
+		return false
+	}
+	t.sockets[plugin]++
+	return true
+}
+
+func (t *sessionTable) openSockets(plugin string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.sockets[plugin]
+}
+
+func (t *sessionTable) socketGone(plugin string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.sockets[plugin] > 0 {
+		t.sockets[plugin]--
+	}
 }
 
 func (t *sessionTable) get(key sessKey) *session {
@@ -209,27 +238,33 @@ func (t *sessionTable) count(plugin string) int {
 	return n
 }
 
-// resources are the timers a plugin keeps for one user. They all go with the session.
+// resources are the sockets and timers a plugin keeps for one user. They all go with the session.
 type resources struct {
-	mu     sync.Mutex
-	timers map[string]*time.Timer
+	mu      sync.Mutex
+	timers  map[string]*time.Timer
+	sockets map[string]*socket
 }
 
-func (r *resources) init() { r.timers = map[string]*time.Timer{} }
+func (r *resources) init() {
+	r.timers, r.sockets = map[string]*time.Timer{}, map[string]*socket{}
+}
 
 func (r *resources) idle() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.timers) == 0
+	return len(r.timers) == 0 && len(r.sockets) == 0
 }
 
 func (r *resources) close() {
 	r.mu.Lock()
-	timers := r.timers
-	r.timers = map[string]*time.Timer{}
+	timers, sockets := r.timers, r.sockets
+	r.timers, r.sockets = map[string]*time.Timer{}, map[string]*socket{}
 	r.mu.Unlock()
 	for _, t := range timers {
 		t.Stop()
+	}
+	for _, s := range sockets {
+		s.close()
 	}
 }
 

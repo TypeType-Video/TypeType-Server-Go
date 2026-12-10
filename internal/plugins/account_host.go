@@ -78,7 +78,10 @@ func clearTimer(_ context.Context, _ *callState, sess *session, req Handle) Host
 
 func accountHostFunctions() map[string]func(context.Context, *callState, []byte) any {
 	return map[string]func(context.Context, *callState, []byte) any{
-		"tt_timer_set":   accountHost("tt_timer_set", setTimer),
-		"tt_timer_clear": accountHost("tt_timer_clear", clearTimer),
+		"tt_socket_open":  accountHost("tt_socket_open", openSocket),
+		"tt_socket_send":  accountHost("tt_socket_send", sendSocket),
+		"tt_socket_close": accountHost("tt_socket_close", closeSocket),
+		"tt_timer_set":    accountHost("tt_timer_set", setTimer),
+		"tt_timer_clear":  accountHost("tt_timer_clear", clearTimer),
 	}
 }

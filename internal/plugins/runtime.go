@@ -43,9 +43,10 @@ func (l Limits) withDefaults() Limits {
 }
 
 type env struct {
-	fetch *fetcher
-	kv    KV
-	log   *slog.Logger
+	fetch   *fetcher
+	sockets *dialer
+	kv      KV
+	log     *slog.Logger
 }
 
 // Runtime compiles and runs plugins. Compiled code is shared through one compilation cache.
@@ -65,7 +66,7 @@ func NewRuntime(limits Limits, kv KV, log *slog.Logger, proxy, cacheDir string) 
 			log.Warn("plugin_compile_cache", "err", err)
 		}
 	}
-	return &Runtime{limits: limits.withDefaults(), env: &env{fetch: newFetcher(proxy), kv: kv, log: log}, cache: cache}
+	return &Runtime{limits: limits.withDefaults(), env: &env{fetch: newFetcher(proxy), sockets: newDialer(proxy), kv: kv, log: log}, cache: cache}
 }
 
 // module is one loaded plugin version: its compiled code, its idle instances and its call budget.
