@@ -126,8 +126,8 @@ func (m *Manager) Accounts(ctx context.Context, user string) ([]AccountPlugin, e
 			continue
 		}
 		a := AccountPlugin{ID: man.ID, Name: man.Name, Description: man.Description, Version: man.Version, Tier: r.Tier,
-			Icon: IconPath(p.ServiceID, m.IconVersion(p.ServiceID)), Receives: []string{FnPlayback}, Fetch: pol.Fetch,
-			Sockets: pol.Sockets, Fields: man.AccountSettings(), Values: map[string]any{}, SecretsSet: map[string]bool{},
+			Icon: IconPath(p.ServiceID, m.IconVersion(p.ServiceID)), Receives: []string{FnPlayback},
+			Fetch: append([]string{}, pol.Fetch...), Sockets: append([]string{}, pol.Sockets...), Fields: man.AccountSettings(), Values: map[string]any{}, SecretsSet: map[string]bool{},
 			CanSeal: m.vault.canSeal()}
 		row, err := m.st.account(ctx, user, man.ID)
 		if err != nil {
