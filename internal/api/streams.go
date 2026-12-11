@@ -413,6 +413,7 @@ func buildStream(id, raw string, wt *youtube.Watch, in *sabr.Info) streamRespons
 		}
 		if !resp.IsLive {
 			resp.VideoOnlyStreams, resp.AudioStreams = sabrStreams(id, in)
+			resp.IsPostLive = in.PostLive
 		} else if in.HlsURL != "" {
 			resp.HlsURL, resp.HasLiveManifest = in.HlsURL, true
 		}
