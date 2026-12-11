@@ -93,6 +93,7 @@ func InfoFromPlayer(videoID string, p map[string]any, baseURL, streamingPot, vis
 	if live, _ := vd["isLive"].(bool); live {
 		in.Live = true
 	}
+	in.PostLive = postLiveURL(baseURL, in.Live)
 	if s, _ := vd["lengthSeconds"].(string); s != "" {
 		if n, err := strconv.ParseInt(s, 10, 64); err == nil {
 			in.DurationMs = n * 1000

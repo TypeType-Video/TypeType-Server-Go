@@ -76,10 +76,10 @@ func buildRequest(in *Info, video, audio *Format, inited [2]bool, ranges []range
 	}
 	var req pw
 	req.bytes(1, st.b)
-	if inited[videoTrack] && !audioOnly {
+	if inited[videoTrack] && !audioOnly && !in.PostLive {
 		req.bytes(2, formatID(video))
 	}
-	if inited[audioTrack] {
+	if inited[audioTrack] && !in.PostLive {
 		req.bytes(2, formatID(audio))
 	}
 	for _, r := range ranges {
@@ -131,11 +131,11 @@ func (s *Session) run(ctx context.Context) {
 		active := s.activeTracks()
 		for _, i := range active {
 			t := s.tracks[i]
-			end, first, last := t.coveredFrom(anchor)
+			end, first, last, ok := t.bufferedRun(anchor)
 			if !t.atEnd(end) {
 				reqMs = min(reqMs, end)
 			}
-			if last > 0 {
+			if ok {
 				ranges = append(ranges, rangeSpec{f: t.f, end: end, first: first, last: last})
 			}
 		}
@@ -460,7 +460,7 @@ func (s *Session) readUMP(r *bufio.Reader, in *Info, cookie *[]byte, out *roundR
 				p.seg = newInitSegment(max(h.contentLength, 0))
 			default:
 				p.seg = newSegment(h.seq, h.startMs, h.durMs, max(h.contentLength, 0))
-				p.live = s.goLive(p.t, p.seg)
+				p.live = !in.PostLive && s.goLive(p.t, p.seg)
 			}
 			if old := parts[h.id]; old != nil && old.seg != nil {
 				if old.live {
@@ -493,7 +493,8 @@ func (s *Session) readUMP(r *bufio.Reader, in *Info, cookie *[]byte, out *roundR
 				if !p.t.inited {
 					p.t.init, p.t.inited, p.t.times = p.seg.data, true, initTimes(p.seg.data)
 				}
-			} else if old := p.t.segs[p.seg.Seq]; !s.released && (old == nil || !old.done) {
+			} else if old := p.t.segs[p.seg.Seq]; !s.released && (old == nil || !old.done) &&
+				(!in.PostLive || s.finishPostLiveLocked(p.t, p.seg)) {
 				p.seg.done = true
 				p.t.segs[p.seg.Seq] = p.seg
 				p.t.bytes += int64(len(p.seg.data))
@@ -505,6 +506,10 @@ func (s *Session) readUMP(r *bufio.Reader, in *Info, cookie *[]byte, out *roundR
 			s.notify()
 			s.mu.Unlock()
 			free = append(free, p)
+		case 31:
+			if in.PostLive {
+				s.noteLiveHead(data)
+			}
 		case 35:
 			fields(data, func(num int, v uint64, raw []byte) {
 				switch num {
