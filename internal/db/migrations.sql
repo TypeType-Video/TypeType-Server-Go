@@ -738,3 +738,9 @@ CREATE TABLE IF NOT EXISTS hidden_videos (
     hidden_at BIGINT NOT NULL,
     CONSTRAINT pk_hidden_videos PRIMARY KEY (user_id, place, video_url)
 );
+CREATE TABLE IF NOT EXISTS disliked_videos (
+    user_id TEXT NOT NULL,
+    video_url TEXT NOT NULL,
+    disliked_at BIGINT NOT NULL,
+    CONSTRAINT pk_disliked_videos PRIMARY KEY (user_id, video_url)
+);

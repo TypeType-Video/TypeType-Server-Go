@@ -48,6 +48,8 @@ paths:
   /channel/posts: { $ref: ./openapi/paths/channel.yaml#/ChannelPosts }
   /podcasts: { $ref: ./openapi/paths/podcasts.yaml#/Podcasts }
   /podcasts/episodes: { $ref: ./openapi/paths/podcasts.yaml#/PodcastEpisodes }
+  /dislikes: { $ref: ./openapi/paths/dislikes.yaml#/Dislikes }
+  /dislikes/{videoUrl}: { $ref: ./openapi/paths/dislikes.yaml#/Dislike }
   /favorites/status: { $ref: ./openapi/paths/favorites.yaml#/FavoriteStatus }
   /playlist: { $ref: ./openapi/paths/playlists.yaml#/Playlist }
   /saved-playlists: { $ref: ./openapi/paths/saved-playlists.yaml#/SavedPlaylists }

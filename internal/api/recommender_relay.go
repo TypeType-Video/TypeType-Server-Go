@@ -41,7 +41,7 @@ func newRecRelay(s *Server) *recRelay {
 		return cfg.StreamRequestsPerMinute
 	}, cfg.StreamWallCooldown)
 	snapshots := recommender.NewSnapshots(recommender.NewHistory(s.DB, client, s.Cache, cfg), s.recSubscriptions, s.recBlocked,
-		feedback.NotForMeURLs, catalog.DataUsedBy)
+		s.recNotInterested(feedback), catalog.DataUsedBy)
 	sources := recommender.NewSources(recommender.Loaders{
 		Search: func(ctx context.Context, q string) []youtube.VideoItem {
 			page, fail := s.cachedYoutubeSearch(ctx, q, defaultYoutubeSelection(), "")
@@ -215,4 +215,19 @@ func recTimezone(r *http.Request) string {
 		return "UTC"
 	}
 	return v
+}
+
+// recNotInterested is what the recommender is told to stay away from: the home page's "Not for me", then the dislikes.
+func (s *Server) recNotInterested(feedback *recommender.FeedbackService) func(context.Context, string) []string {
+	return func(ctx context.Context, user string) []string {
+		urls := feedback.NotForMeURLs(ctx, user)
+		disliked, err := s.dislikes(ctx, user)
+		if err != nil {
+			return urls
+		}
+		for _, it := range disliked {
+			urls = append(urls, it.VideoURL)
+		}
+		return urls
+	}
 }
