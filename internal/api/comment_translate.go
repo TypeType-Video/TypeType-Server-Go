@@ -5,12 +5,16 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"typetype.dev/server/internal/httpx"
 )
 
-const translateMaxRunes = 20000
+const (
+	translateMaxRunes = 20000
+	translateTimeout  = 10 * time.Second
+)
 
 var (
 	languageTag = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$`)
@@ -57,6 +61,8 @@ func (s *Server) commentTranslate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) translateComment(ctx context.Context, req translateRequest) (translateResponse, *extractFail) {
+	ctx, cancel := context.WithTimeout(ctx, translateTimeout)
+	defer cancel()
 	select {
 	case translations <- struct{}{}:
 		defer func() { <-translations }()
