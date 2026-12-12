@@ -382,6 +382,16 @@ func (p portabilityPort) exportFilters(ctx context.Context, user string, scan fu
 				}, user)
 		},
 		func() error {
+			return scan("SELECT video_url, place, hidden_at FROM hidden_videos WHERE user_id = $1",
+				func(r pgx.Rows) (*portability.Record, error) {
+					x := filter("hiddenVideo")
+					var place string
+					err := r.Scan(&x.Value, &place, &x.CreatedAt)
+					x.Metadata, _ = json.Marshal(map[string]string{"place": place})
+					return x, err
+				}, user)
+		},
+		func() error {
 			return scan("SELECT keyword, blocked_at FROM blocked_keywords WHERE user_id = $1 AND scope = 'user'",
 				func(r pgx.Rows) (*portability.Record, error) {
 					x := filter("blockedKeyword")

@@ -114,9 +114,12 @@ VALUES ($1, $2, $3, lower($3), $4, $5, $6)`, id, user, name, hidden, jsonValue(g
 		out["playlists"], out["playlistVideos"] = len(b.Playlists), videos
 	}
 	if cats["contentFilters"] {
-		for _, k := range []string{"blockedChannels", "blockedVideos", "blockedKeywords", "allowedChannels", "allowedPlaylists"} {
+		for _, k := range contentFilterTables {
 			var adjust func(map[string]any)
+			fixed := []fixedCol{{"scope", "user"}}
 			switch k {
+			case "hiddenVideos":
+				fixed = nil
 			case "blockedKeywords":
 				adjust = func(it map[string]any) { kw, _ := it["keyword"].(string); it["keyword"] = normalizeKeyword(kw) }
 			case "allowedChannels":
@@ -124,7 +127,7 @@ VALUES ($1, $2, $3, lower($3), $4, $5, $6)`, id, user, name, hidden, jsonValue(g
 			case "allowedPlaylists":
 				adjust = func(it map[string]any) { u, _ := it["url"].(string); it["url"] = playlistKey(u) }
 			}
-			n, err := restoreTable(ctx, tx, user, backupTables[k], b.ContentFilters[k], []fixedCol{{"scope", "user"}}, adjust)
+			n, err := restoreTable(ctx, tx, user, backupTables[k], b.ContentFilters[k], fixed, adjust)
 			if err := put(k, n, err); err != nil {
 				return nil, err
 			}

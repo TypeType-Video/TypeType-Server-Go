@@ -133,7 +133,7 @@ WHERE g.user_id = $1 GROUP BY g.id ORDER BY g.created_at`, user)
 	}
 	if cats["contentFilters"] {
 		cf := map[string]any{}
-		for _, k := range []string{"blockedChannels", "blockedVideos", "blockedKeywords", "allowedChannels", "allowedPlaylists"} {
+		for _, k := range contentFilterTables {
 			items, err := s.exportTable(ctx, s.DB, user, backupTables[k])
 			if err != nil {
 				return nil, err

@@ -215,6 +215,9 @@ func (r *Record) StableKey() string {
 	case TypeRecommender:
 		return "recommender"
 	case TypeContentFilter:
+		if r.Kind == "hiddenVideo" {
+			return lower(r.Kind) + ":" + string(r.Metadata) + ":" + lower(r.Value)
+		}
 		return lower(r.Kind) + ":" + lower(r.Value)
 	}
 	return ""
