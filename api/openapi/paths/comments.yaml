@@ -82,3 +82,35 @@ Voice:
         $ref: ../components/common.yaml#/JsonError
       '422':
         $ref: ../components/common.yaml#/JsonError
+Translate:
+  post:
+    security: []
+    tags: [extraction]
+    summary: Translate a YouTube comment
+    description: Uses the translation youtube.com offers on its own comments, without any account.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [text, language]
+            properties:
+              text: { type: string, maxLength: 20000, description: The `text` of a comment or of a reply. }
+              language: { type: string, example: fr, description: BCP 47 tag of the language to translate into. }
+    responses:
+      '200':
+        description: The translated text, in the same form as the `text` of a comment.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+      '400':
+        $ref: ../components/common.yaml#/JsonError
+      '422':
+        $ref: ../components/common.yaml#/JsonError
+      '503':
+        $ref: ../components/common.yaml#/JsonError

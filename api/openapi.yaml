@@ -168,6 +168,8 @@ paths:
     $ref: ./openapi/paths/comments.yaml#/Replies
   /comments/voice:
     $ref: ./openapi/paths/comments.yaml#/Voice
+  /comments/translate:
+    $ref: ./openapi/paths/comments.yaml#/Translate
   /downloader/health:
     $ref: ./openapi/paths/downloader.yaml#/Health
   /downloader/health/deep:
