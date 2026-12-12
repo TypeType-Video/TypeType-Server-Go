@@ -220,6 +220,13 @@ FROM favorites WHERE user_id = $1 ORDER BY favorited_at`, func(r pgx.Rows) (*por
 				v := x.Video
 				return x, r.Scan(&v.URL, &v.Title, &v.ThumbnailURL, &v.DurationSeconds, &v.ChannelName, &v.ChannelURL, &v.ChannelAvatarURL, &v.ViewCount, &v.PublishedAt, &x.FavoritedAt)
 			}, user)
+			if err == nil {
+				err = scan("SELECT video_url, disliked_at FROM disliked_videos WHERE user_id = $1 ORDER BY disliked_at",
+					func(r pgx.Rows) (*portability.Record, error) {
+						x := &portability.Record{Type: portability.TypeDislike}
+						return x, r.Scan(&x.VideoURL, &x.CreatedAt)
+					}, user)
+			}
 		case portability.Progress:
 			err = scan("SELECT video_url, position, updated_at FROM progress WHERE user_id = $1 ORDER BY updated_at",
 				func(r pgx.Rows) (*portability.Record, error) {

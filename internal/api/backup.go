@@ -58,6 +58,13 @@ func (s *Server) exportBackup(ctx context.Context, user string, cats map[string]
 			out[c] = items
 		}
 	}
+	if cats["favorites"] {
+		items, err := s.exportTable(ctx, s.DB, user, backupTables["dislikes"])
+		if err != nil {
+			return nil, err
+		}
+		out["dislikes"] = items
+	}
 	if cats["subscriptions"] {
 		subs, err := s.exportTable(ctx, s.DB, user, backupTables["subscriptions"])
 		if err != nil {
@@ -155,6 +162,7 @@ type backupFile struct {
 	Playlists          []map[string]any            `json:"playlists"`
 	WatchLater         []map[string]any            `json:"watchLater"`
 	Favorites          []map[string]any            `json:"favorites"`
+	Dislikes           []map[string]any            `json:"dislikes"`
 	Progress           []map[string]any            `json:"progress"`
 	SearchHistory      []map[string]any            `json:"searchHistory"`
 	SavedPlaylists     []map[string]any            `json:"savedPlaylists"`

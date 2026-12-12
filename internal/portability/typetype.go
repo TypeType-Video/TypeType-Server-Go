@@ -232,6 +232,16 @@ func (a typeTypeAdapter) Decode(in *Input, sink Sink) error {
 					return write(&Record{Type: TypeFavorite, Video: v.video(v.VideoURL), FavoritedAt: v.FavoritedAt})
 				})
 			}
+		case "dislikes":
+			err = mark(Favorites)
+			if err == nil {
+				err = eachElement(d, func(v struct {
+					VideoURL   string `json:"videoUrl"`
+					DislikedAt int64  `json:"dislikedAt"`
+				}) error {
+					return write(&Record{Type: TypeDislike, VideoURL: v.VideoURL, CreatedAt: v.DislikedAt})
+				})
+			}
 		case "progress":
 			err = mark(Progress)
 			if err == nil {
@@ -541,6 +551,15 @@ func (typeTypeAdapter) Encode(src Source, w io.Writer, cats []Category) error {
 				return false
 			}
 			j.fields(append([]any{"videoUrl", r.Video.URL, "favoritedAt", r.FavoritedAt}, videoFields(r.Video)...)...)
+			return true
+		})
+	}
+	if err == nil && want[Favorites] {
+		err = array(&first, "dislikes", Favorites, func(r *Record) bool {
+			if r.Type != TypeDislike {
+				return false
+			}
+			j.fields("videoUrl", r.VideoURL, "dislikedAt", r.CreatedAt)
 			return true
 		})
 	}

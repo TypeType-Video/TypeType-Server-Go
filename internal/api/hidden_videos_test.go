@@ -42,7 +42,7 @@ func accountTest(t *testing.T, register func(*Server, *Router)) (*Server, string
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		for _, table := range []string{"hidden_videos", "history", "favorites", "progress", "subscriptions", "settings", "sessions"} {
+		for _, table := range []string{"hidden_videos", "disliked_videos", "history", "favorites", "progress", "subscriptions", "settings", "sessions"} {
 			pool.Exec(ctx, "DELETE FROM "+table+" WHERE user_id = $1", userID)
 		}
 		pool.Exec(ctx, "DELETE FROM users WHERE id = $1", userID)

@@ -86,6 +86,12 @@ VALUES ($1, $2, $3, lower($3), $4, $5, $6)`, id, user, name, hidden, jsonValue(g
 			return nil, err
 		}
 	}
+	if cats["favorites"] && b.Dislikes != nil {
+		n, err := restoreTable(ctx, tx, user, backupTables["dislikes"], b.Dislikes, nil, nil)
+		if err := put("dislikes", n, err); err != nil {
+			return nil, err
+		}
+	}
 	if cats["playlists"] {
 		tx.Exec(ctx, "DELETE FROM playlist_videos WHERE user_id = $1", user)
 		tx.Exec(ctx, "DELETE FROM playlists WHERE user_id = $1", user)

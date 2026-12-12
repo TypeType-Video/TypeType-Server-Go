@@ -26,6 +26,7 @@ var backupTables = map[string]backupTable{
 		cols: []string{"url", "title", "thumbnail", "duration", "added_at", "channel_name", "channel_url", "channel_avatar", "view_count", "published_at"}},
 	"favorites": {table: "favorites", order: "favorited_at DESC",
 		cols: []string{"video_url", "favorited_at", "title", "thumbnail", "duration", "channel_name", "channel_url", "channel_avatar", "view_count", "published_at"}},
+	"dislikes":      {table: "disliked_videos", order: "disliked_at DESC", cols: []string{"video_url", "disliked_at"}},
 	"progress":      {table: "progress", order: "updated_at DESC", cols: []string{"video_url", "position", "updated_at"}},
 	"searchHistory": {table: "search_history", order: "searched_at DESC", newID: true, cols: []string{"id", "term", "searched_at"}},
 	"savedPlaylists": {table: "saved_playlists", order: "saved_at DESC", newID: true,

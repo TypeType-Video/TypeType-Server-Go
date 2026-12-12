@@ -149,7 +149,14 @@ channel_url, channel_avatar, view_count, published_at) VALUES ($1, $2, $3, $4, $
 		}
 	case portability.Favorites:
 		if err = clear("favorites"); err == nil {
+			err = clear("disliked_videos")
+		}
+		if err == nil {
 			err = each(func(r *portability.Record) (int64, error) {
+				if r.Type == portability.TypeDislike {
+					return added(tx.Exec(ctx, "INSERT INTO disliked_videos (user_id, video_url, disliked_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+						user, r.VideoURL, r.CreatedAt))
+				}
 				v := r.Video
 				if r.Type != portability.TypeFavorite || v == nil {
 					return 0, nil
