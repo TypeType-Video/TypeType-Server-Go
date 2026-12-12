@@ -239,7 +239,7 @@ func (s *Server) warmAvatar(user, channel string) {
 	defer cancel()
 	r, _ := http.NewRequestWithContext(ctx, "GET", "/channel?url="+url.QueryEscape(channel), nil)
 	c := &captured{header: http.Header{}}
-	s.channelPage(c, r, channel, "")
+	s.channelPage(c, r, channel, "", "")
 	var ch struct {
 		AvatarURL string `json:"avatarUrl"`
 	}
