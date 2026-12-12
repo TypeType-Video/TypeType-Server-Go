@@ -389,6 +389,11 @@ func (s *Server) subscriptionFeed(w http.ResponseWriter, r *http.Request, user s
 		s.fail(w, r, err)
 		return
 	}
+	dismissed, err := s.hiddenVideos(r.Context(), user, hiddenFromSubscriptions)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	focus := s.focusFor(r.Context(), user)
 	canon := map[string]string{}
 	videos, more := feedPage(snap.videos, offset, limit, oldest, func(v *youtube.VideoItem) bool {
@@ -399,6 +404,9 @@ func (s *Server) subscriptionFeed(w http.ResponseWriter, r *http.Request, user s
 			return false
 		}
 		if len(hidden) > 0 && allIn(snap.sources[feedKey(*v)], hidden, canon) {
+			return false
+		}
+		if len(dismissed) > 0 && dismissed[videoKey(v.URL)] > 0 {
 			return false
 		}
 		return !blocked(*v) && (focus == nil || focus.keepsFeedVideo(*v))

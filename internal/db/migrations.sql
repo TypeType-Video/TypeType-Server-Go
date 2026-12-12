@@ -731,3 +731,10 @@ CREATE TABLE IF NOT EXISTS plugin_accounts (
     CONSTRAINT pk_plugin_accounts PRIMARY KEY (user_id, plugin_id)
 );
 CREATE INDEX IF NOT EXISTS plugin_accounts_plugin_id ON plugin_accounts (plugin_id);
+CREATE TABLE IF NOT EXISTS hidden_videos (
+    user_id TEXT NOT NULL,
+    place TEXT NOT NULL,
+    video_url TEXT NOT NULL,
+    hidden_at BIGINT NOT NULL,
+    CONSTRAINT pk_hidden_videos PRIMARY KEY (user_id, place, video_url)
+);

@@ -134,6 +134,7 @@ func (s *Server) Routes() (http.Handler, *Router) {
 	s.commentRoutes(rt)
 	s.settingsRoutes(rt)
 	s.blockedRoutes(rt)
+	s.hiddenVideoRoutes(rt)
 	s.historyRoutes(rt)
 	s.profileRoutes(rt)
 	s.accountDeleteRoutes(rt)

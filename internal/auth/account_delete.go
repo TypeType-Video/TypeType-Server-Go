@@ -16,6 +16,7 @@ var (
 // in step with the schema.
 var userTables = []string{"history", "favorites", "progress", "watch_later", "subscriptions", "subscription_groups", "saved_playlists",
 	"search_history", "settings", "allowed_channels", "allowed_playlists", "blocked_channels", "blocked_keywords", "blocked_videos",
+	"hidden_videos",
 	"bug_reports", "notification_states", "notification_read_items", "push_notification_deliveries", "push_notification_seen_videos",
 	"push_notification_baselines", "push_devices", "channel_notification_preferences", "password_resets", "sessions", "user_avatars",
 	"user_seekbar_icons", "user_channel_interest", "user_topic_interest", "youtube_sessions", "twitch_accounts", "youtube_session_pairings",
