@@ -18,7 +18,7 @@ func TestAVideoIsLikedOrDislikedNeverBoth(t *testing.T) {
 		s.backupRoutes(rt)
 	})
 	ctx := context.Background()
-	const a, b = "https://www.youtube.com/watch?v=aaaaaaaaaaa", "https://www.youtube.com/watch?v=bbbbbbbbbbb"
+	const a, b = "https://example.org/a", "https://example.org/b"
 	tap := func(method, list, video string, want int) {
 		if w := call(method, "/"+list+"/"+url.PathEscape(video), ""); w.Code != want {
 			t.Fatalf("%s %s: %d %s", method, list, w.Code, w.Body)

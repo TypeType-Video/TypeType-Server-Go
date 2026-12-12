@@ -464,6 +464,7 @@ VALUES ($1, $2, $3, '', '', 0, '', '', '', 0, -1) ON CONFLICT (user_id, video_ur
 			s.fail(w, r, err)
 			return
 		}
+		go s.describeSaved(user, m.URL)
 		httpx.JSON(w, http.StatusCreated, m.favorite())
 	}))
 	rt.Handle("DELETE", "/favorites/{videoUrl...}", s.authed(func(w http.ResponseWriter, r *http.Request, user string) {
