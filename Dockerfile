@@ -1,5 +1,5 @@
 # The server is one static Go binary: built without cgo, it runs on distroless with nothing else in the image.
-FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.24 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 ARG VERSION=dev
